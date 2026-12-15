@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estoque de COS × Uso e Cobertura — Brasil (pixels brutos)</title>
+<meta name="description" content="Explorador dos pixels brutos de uso e cobertura da terra (MapBiomas C11) e estoque de carbono orgânico do solo (MapBiomas Solo C4) no Brasil, 1985–2025, por município, região imediata, intermediária e estado.">
+<link rel="icon" type="image/png" href="icones/icon-menor.png">
+<link rel="apple-touch-icon" href="icones/icon-menor.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="extra.css">
+</head>
+<body>
+
+<div class="topbar">
+  <div class="wrap">
+    <div class="brand">
+      <img class="brand-logo brand-logo-junto" src="icones/icon0junto.png" alt="Laboratório de Pedometria e UTFPR">
+    </div>
+    <div class="nav">
+      <a href="#composicao">Composição</a>
+      <a href="#carbono">Estoque de COS</a>
+      <a href="#conversoes">Conversões</a>
+      <a href="#tabela">Tabela</a>
+    </div>
+    <span class="badge" id="covBadge">—</span>
+    <button class="theme-btn" id="themeBtn" title="Tema claro/escuro">☾</button>
+  </div>
+</div>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="card">
+      <div class="side-title">Recorte</div>
+      <div class="field">
+        <label for="nivelSel">Nível</label>
+        <select id="nivelSel"></select>
+      </div>
+      <div class="field" id="regiaoField">
+        <label for="regiaoSel">Região</label>
+        <select id="regiaoSel"></select>
+      </div>
+      <div class="field">
+        <label for="anoSel">Ano</label>
+        <select id="anoSel"></select>
+      </div>
+      <div class="field">
+        <label for="intervaloSel">Intervalo de conversão</label>
+        <select id="intervaloSel"></select>
+      </div>
+      <div class="hint">Os dados são valores brutos de pixel: área por classe e estoque de COS (t/ha). Nada é reclassificado ou filtrado como anomalia.</div>
+    </div>
+
+    <div class="card">
+      <div class="side-title">Classes visíveis</div>
+      <div class="use-list" id="usoChecks"></div>
+      <div class="mini-actions">
+        <button id="topBtn">Top 10</button>
+        <button id="allBtn">Todas</button>
+        <button id="noneBtn">Nenhuma</button>
+      </div>
+      <div class="hint">Os checkboxes filtram composição, estoque de COS por classe e dispersão. O heatmap, a tabela e as conversões mostram todas as classes.</div>
+    </div>
+
+    <div class="card">
+      <div class="side-title">Cobertura dos dados</div>
+      <div class="coverage-line" id="covText">—</div>
+      <div class="coverage-bar"><i id="covBar" style="width:0"></i></div>
+      <div class="note" id="covNote"></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <section class="hero">
+      <div class="hero-copy">
+        <h1>
+          Estoque de <span class="hl">Carbono Orgânico do Solo</span>
+          <span class="unit">(0–30 cm)</span>
+          <span class="h1-line">e o Uso e Cobertura da Terra no Brasil</span>
+        </h1>
+        <p class="lede">
+          Cada pixel de ~30 m dos rasters brutos. Os gráficos agregam os valores brutos
+          de uso e cobertura (MapBiomas Coleção 11) e estoque de carbono orgânico do solo
+          (COS; MapBiomas Solo Coleção 4) por UF, bioma, região intermediária, região imediata
+          ou município. Explore a composição, o estoque de COS por classe e as conversões
+          entre classes de 1985 a 2025.
+        </p>
+        <div class="badges">
+          <span class="badge">1985–2025 · 41 anos</span>
+          <span class="badge">MapBiomas C11 · Solo C4</span>
+          <span class="badge">pixel ~30 m</span>
+          <span class="badge">5.573 municípios · 27 UFs</span>
+          <span class="badge" id="covBadge2">—</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="kpis k6">
+      <div class="kpi"><div class="l">Área total</div><div class="v" id="kArea">—</div><div class="s">ha no ano</div></div>
+      <div class="kpi kpi-cos"><div class="l">Estoque de COS médio</div><div class="v" id="kCarb">—</div><div class="s">t/ha (0–30 cm)</div></div>
+      <div class="kpi kpi-cos"><div class="l">Estoque de COS total</div><div class="v" id="kStock">—</div><div class="s" id="kStockUnit">Mt (aprox.)</div></div>
+      <div class="kpi"><div class="l">Pixels</div><div class="v" id="kPix">—</div><div class="s">milhões no ano</div></div>
+      <div class="kpi"><div class="l">Municípios</div><div class="v small" id="kMun">—</div><div class="s">com dados no recorte</div></div>
+      <div class="kpi"><div class="l">Cobertura</div><div class="v small" id="kCov">—</div><div class="s">do total do Brasil</div></div>
+    </section>
+
+    <div class="grid">
+      <section class="card span2" id="composicao">
+        <div class="card-head">
+          <div><h2>Composição do uso da terra</h2><p>Área (ha) das classes marcadas, 1985–2025.</p></div>
+        </div>
+        <div class="chart medium" id="compChart"></div>
+      </section>
+
+      <section class="card" id="carbono">
+        <div class="card-head">
+          <div><h2>Estoque de COS médio por classe e ano</h2><p>t/ha dos pixels com COS válido; todas as classes.</p></div>
+        </div>
+        <div class="chart tall" id="heatChart"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div><h2>Área × estoque de COS no ano</h2><p>Cada ponto é uma classe; eixo X em ha (escala log).</p></div>
+        </div>
+        <div class="chart medium" id="scatterChart"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div><h2>Estoque de COS médio das classes visíveis</h2><p>Série anual; somente as classes marcadas.</p></div>
+        </div>
+        <div class="chart medium" id="lineChart"></div>
+      </section>
+
+      <section class="card" id="conversoes">
+        <div class="card-head">
+          <div><h2>Conversões entre classes</h2><p id="sankeySub">Fluxos de pixels que mudaram de classe no intervalo.</p></div>
+        </div>
+        <div class="chart sankey" id="sankeyChart"></div>
+      </section>
+
+      <section class="card span2">
+        <div class="card-head">
+          <div><h2>Ganho e perda por classe</h2><p>Fluxos brutos no intervalo (ha); perda aparece negativa.</p></div>
+        </div>
+        <div class="chart medium" id="netChart"></div>
+      </section>
+
+      <section class="card span2">
+        <div class="card-head map-head">
+          <div><h2>Mapa municipal</h2><p id="mapSub">Cor pelo indicador no ano selecionado. Clique num município para abrir o recorte municipal.</p></div>
+          <div class="map-controls">
+            <select id="mapMetric">
+              <option value="carbono">Estoque de COS médio (t/ha)</option>
+              <option value="estoque">Estoque de COS total (Mt/Gt)</option>
+              <option value="area">Área (ha)</option>
+            </select>
+            <select id="mapBase">
+              <option value="claro">Fundo claro</option>
+              <option value="escuro">Fundo escuro</option>
+              <option value="osm">OpenStreetMap</option>
+              <option value="satelite">Satélite</option>
+              <option value="nenhum">Sem fundo</option>
+            </select>
+          </div>
+        </div>
+        <div class="map-legend"><span class="min" id="mapMin">—</span><span class="ramp"></span><span class="max" id="mapMax">—</span></div>
+        <div class="chart map" id="map"></div>
+      </section>
+
+      <section class="card span2" id="tabela">
+        <div class="card-head">
+          <div><h2>Tabela por classe</h2><p>Área, estoque de COS e fluxos do intervalo. Clique numa linha para marcar/desmarcar.</p></div>
+        </div>
+        <div class="table-wrap" style="max-height:520px">
+          <table id="useTable"></table>
+        </div>
+        <div class="note" id="tableNote"></div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<script>
+(function () {
+  var ov = document.createElement("div");
+  ov.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:#f6f3ec;color:#3b3630;font:600 15px system-ui,sans-serif;text-align:center;padding:24px";
+  ov.textContent = "Carregando o dashboard do Brasil…";
+  document.body.appendChild(ov);
+  function fail(msg) { ov.textContent = "Falha ao carregar: " + msg; }
+  function loadJson(name) {
+    return fetch(name, { cache: "force-cache" }).then(function (r) {
+      if (!r.ok) throw new Error(name + " (HTTP " + r.status + ")");
+      return r.arrayBuffer();
+    }).then(function (buf) {
+      var u8 = new Uint8Array(buf);
+      if (u8[0] === 0x1f && u8[1] === 0x8b) {
+        if (typeof DecompressionStream === "undefined") {
+          throw new Error("navegador sem suporte a DecompressionStream");
+        }
+        var ds = new DecompressionStream("gzip");
+        return new Response(new Blob([u8]).stream().pipeThrough(ds)).text();
+      }
+      return new TextDecoder().decode(u8);
+    }).then(function (txt) { return JSON.parse(txt); });
+  }
+  loadJson("data.json.gz").then(function (d) {
+    window.DASH_DATA = d;
+    return loadJson("geo.json.gz");
+  }).then(function (g) {
+    window.DASH_GEO = g;
+    return new Promise(function (res, rej) {
+      var s = document.createElement("script");
+      s.src = "app.js";
+      s.onload = res;
+      s.onerror = function () { rej(new Error("app.js")); };
+      document.body.appendChild(s);
+    });
+  }).then(function () {
+    setTimeout(function () { ov.remove(); }, 300);
+  }).catch(function (e) { fail(e && e.message ? e.message : String(e)); });
+})();
+</script>
+</body>
+</html>
