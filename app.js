@@ -62,6 +62,7 @@
     visiveis: new Set(),
     mapMetric: "carbono",
     mapBase: root.dataset.theme === "dark" ? "escuro" : "claro",
+    scatterTodos: false,
   };
 
   let lastAgg = null;
@@ -498,32 +499,58 @@
   }
 
   function renderScatter(agg) {
+    const todos = !!S.scatterTodos;
     const yi = ANOS.indexOf(S.ano);
+    const title = $("#scatterTitle");
+    if (title) {
+      title.textContent = todos
+        ? "Área × estoque de COS — média de todos os anos"
+        : "Área × estoque de COS no ano";
+    }
     const sub = $("#scatterSub");
     if (sub) {
-      sub.innerHTML =
-        "Ano: <b>" + S.ano + "</b> · <b>●</b> média do mapa no ano · " +
-        "<b>○</b> média do treinamento (todos os anos; não usa o ano do gráfico).";
+      sub.innerHTML = todos
+        ? "Média de 1985 a 2025 · <b>●</b> mapa: COS médio dos pixels válidos · " +
+          "<b>○</b> treinamento (todos os anos) · X = área média anual."
+        : "Ano: <b>" + S.ano + "</b> · <b>●</b> média do mapa no ano · " +
+          "<b>○</b> média do treinamento (todos os anos; não usa o ano do gráfico).";
     }
-    const pts = USOS.map((u, i) => ({
-      i,
-      a: areaHa(agg, yi, i),
-      c: meanC(agg, yi, i),
-      stock: stockT(agg, yi, i),
-    })).filter((p) => p.a > 0 && p.c != null && isFinite(p.c));
+    const aMean = (i) => {
+      let s = 0;
+      for (let y = 0; y < NY; y++) s += areaHa(agg, y, i);
+      return s / NY;
+    };
+    const allYears = (i) => {
+      let sm = 0, nn = 0, sh = 0;
+      for (let y = 0; y < NY; y++) {
+        sm += agg.SM[y][i];
+        nn += agg.NN[y][i];
+        sh += agg.SH[y][i];
+      }
+      return { a: aMean(i), c: nn > 0 ? sm / nn : null, stock: sh / NY };
+    };
+    const pts = USOS.map((u, i) => {
+      if (todos) {
+        const x = allYears(i);
+        return { i, a: x.a, c: x.c, stock: x.stock };
+      }
+      return { i, a: areaHa(agg, yi, i), c: meanC(agg, yi, i), stock: stockT(agg, yi, i) };
+    }).filter((p) => p.a > 0 && p.c != null && isFinite(p.c));
 
     // Média dos pontos de treinamento por classe, todos os anos juntos.
     const trein = D.treinamento || {};
     const tPts = USOS.map((u, i) => {
       const t = trein[String(u.cod)];
-      const a = areaHa(agg, yi, i);
+      const a = todos ? aMean(i) : areaHa(agg, yi, i);
       return t && t.media_t_ha != null && a > 0
         ? { i, a, c: t.media_t_ha, n: t.n, zeros: t.zeros || 0 }
         : null;
     }).filter(Boolean);
 
     if (!agg.presentes || (!pts.length && !tPts.length)) {
-      noData("scatterChart", "Sem área/estoque de COS válidos no ano selecionado.");
+      noData("scatterChart", todos
+        ? "Sem área/estoque de COS válidos na média de todos os anos."
+        : "Sem área/estoque de COS válidos no ano selecionado.");
       return;
     }
     const top = new Set(
@@ -552,18 +579,22 @@
             if (p.seriesIndex === 1) {
               return (
                 "<b>" + esc(p.name) + "</b><br>" +
-                "Área: <b>" + fmt0(p.value[0]) + " ha</b><br>" +
+                "Área" + (todos ? " média anual" : "") + ": <b>" + fmt0(p.value[0]) + " ha</b><br>" +
                 "COS médio (treinamento): <b>" + fmt1(p.value[1]) + " t/ha</b><br>" +
                 "n = <b>" + fmt0(p.data.n) + "</b> pontos" +
                 (p.data.zeros ? " (" + fmt0(p.data.zeros) + " com COS 0 ignorados)" : "") +
-                "<br><i>todos os anos; não considera o ano do gráfico (X = área da classe no ano)</i>"
+                "<br><i>todos os anos" +
+                (todos ? " (X = área média anual)" : "; não considera o ano do gráfico (X = área da classe no ano)") +
+                "</i>"
               );
             }
             return (
               "<b>" + esc(p.name) + "</b><br>" +
-              "Área: <b>" + fmt0(p.value[0]) + " ha</b><br>" +
-              "COS médio (mapa, " + S.ano + "): <b>" + fmt1(p.value[1]) + " t/ha</b><br>" +
-              "Estoque de COS: <b>" + stockText(p.data.stock) + "</b>"
+              "Área" + (todos ? " média anual" : "") + ": <b>" + fmt0(p.value[0]) + " ha</b><br>" +
+              "COS médio (mapa, " + (todos ? "média 1985–2025" : S.ano) + "): <b>" +
+              fmt1(p.value[1]) + " t/ha</b><br>" +
+              (todos ? "Estoque médio anual" : "Estoque de COS") + ": <b>" +
+              stockText(p.data.stock) + "</b>"
             );
           },
         }),
@@ -578,7 +609,7 @@
         ),
         series: [
           {
-            name: "Mapa (" + S.ano + ")",
+            name: "Mapa (" + (todos ? "média 1985–2025" : S.ano) + ")",
             type: "scatter",
             data,
             symbol: "circle",
@@ -1083,6 +1114,22 @@
     $("#themeBtn").addEventListener("click", () => {
       setTheme(root.dataset.theme === "dark" ? "light" : "dark");
     });
+    const expand = $("#expandBtn");
+    if (expand) {
+      expand.addEventListener("click", () => {
+        const q = new URLSearchParams({
+          painel: "1",
+          nivel: S.nivel,
+          ano: S.ano,
+          intervalo: S.intervalo,
+        });
+        if (S.id != null) q.set("id", S.id);
+        if (S.visiveis.size) q.set("visiveis", Array.from(S.visiveis).join(","));
+        if (S.scatterTodos) q.set("scatter", "todos");
+        const base = location.href.split("#")[0].split("?")[0];
+        window.open(base + "?" + q.toString(), "_blank", "noopener");
+      });
+    }
 
     $("#nivelSel").innerHTML =
       '<option value="estado">Brasil total</option>' +
@@ -1099,17 +1146,57 @@
     $("#anoSel").value = S.ano;
     const scAno = $("#scatterAno");
     if (scAno) {
-      scAno.innerHTML = ANOS.map((a) => '<option value="' + a + '">' + a + "</option>").join("");
-      scAno.value = S.ano;
+      scAno.innerHTML =
+        '<option value="todos">Todos os anos</option>' +
+        ANOS.map((a) => '<option value="' + a + '">' + a + "</option>").join("");
+      scAno.value = S.scatterTodos ? "todos" : S.ano;
       scAno.addEventListener("change", (e) => {
-        S.ano = +e.target.value;
-        $("#anoSel").value = S.ano;
+        const val = e.target.value;
+        if (val === "todos") {
+          S.scatterTodos = true;
+        } else {
+          S.scatterTodos = false;
+          S.ano = +val;
+          $("#anoSel").value = S.ano;
+        }
         renderAll();
       });
     }
     $("#intervaloSel").value = S.intervalo;
     $("#mapMetric").value = S.mapMetric;
     $("#mapBase").value = S.mapBase;
+
+    // Estado vindo da URL (abrir em nova guia / modo painel).
+    const params = new URLSearchParams(location.search);
+    if (params.get("painel") === "1") root.dataset.painel = "1";
+    const niveisOK = Array.from($("#nivelSel").options).map((o) => o.value);
+    const pn = params.get("nivel");
+    if (pn && niveisOK.includes(pn)) {
+      S.nivel = pn;
+      const pid = Number(params.get("id"));
+      S.id = pn === "estado" ? null : (Number.isFinite(pid) && pid > 0 ? pid : null);
+      $("#nivelSel").value = S.nivel;
+    }
+    const pa = Number(params.get("ano"));
+    if (ANOS.includes(pa)) {
+      S.ano = pa;
+      $("#anoSel").value = pa;
+      if (scAno) scAno.value = pa;
+    }
+    const pi = params.get("intervalo");
+    if (INTERVAL_KEYS.includes(pi)) {
+      S.intervalo = pi;
+      $("#intervaloSel").value = pi;
+    }
+    if (params.get("scatter") === "todos") {
+      S.scatterTodos = true;
+      if (scAno) scAno.value = "todos";
+    }
+    let urlVis = null;
+    const pv = params.get("visiveis");
+    if (pv) {
+      urlVis = pv.split(",").map(Number).filter((i) => Number.isInteger(i) && i >= 0 && i < NU);
+    }
 
     buildUsoChecks();
     buildRegiaoOptions();
@@ -1127,6 +1214,7 @@
     });
     $("#anoSel").addEventListener("change", (e) => {
       S.ano = +e.target.value;
+      S.scatterTodos = false;
       const sc = $("#scatterAno");
       if (sc) sc.value = S.ano;
       renderAll();
@@ -1178,7 +1266,7 @@
     updateCoverage();
     const vs = selecionados();
     const agg = agregar(vs, S.nivel + ":" + S.id);
-    setVisible(top10(agg));
+    setVisible(urlVis && urlVis.length ? urlVis : top10(agg));
     renderAll();
   }
 
