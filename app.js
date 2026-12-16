@@ -398,15 +398,24 @@
     }
     const data = [];
     let max = 0;
+    let min = Infinity;
     rows.forEach((i, ri) => {
       ANOS.forEach((_, y) => {
         const v = meanC(agg, y, i);
         if (v != null && isFinite(v)) {
           data.push([y, ri, +v.toFixed(1)]);
           if (v > max) max = v;
+          if (v < min) min = v;
         }
       });
     });
+    if (!isFinite(min)) min = 0;
+    min = Math.max(0, Math.floor(min));
+    max = Math.max(min + 1, Math.ceil(max));
+    const hmin = $("#heatMin");
+    const hmax = $("#heatMax");
+    if (hmin) hmin.textContent = fmt1(min);
+    if (hmax) hmax.textContent = fmt1(max);
     const c = colors();
     const ch = prep("heatChart");
     ch.setOption(
@@ -420,7 +429,7 @@
             );
           },
         }),
-        grid: { left: 172, right: 26, top: 16, bottom: 58 },
+        grid: { left: 172, right: 26, top: 20, bottom: 46 },
         xAxis: Object.assign({ type: "category", data: ANOS, splitArea: { show: true } }, axis(c)),
         yAxis: Object.assign(
           {},
@@ -433,13 +442,9 @@
           }
         ),
         visualMap: {
-          min: 0,
-          max: Math.max(1, Math.ceil(max)),
-          calculable: true,
-          orient: "horizontal",
-          left: "center",
-          bottom: 0,
-          textStyle: { color: c.text2, fontSize: 10 },
+          show: false,
+          min,
+          max,
           inRange: { color: ["#ffffe5", "#fff7bc", "#fee391", "#fec44f", "#fe9929", "#ec7014", "#cc4c02", "#993404", "#662506"] },
         },
         series: [

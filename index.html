@@ -116,9 +116,16 @@
 
       <section class="card" id="carbono">
         <div class="card-head">
-          <div><h2>Estoque de COS médio por classe e ano</h2><p>t/ha dos pixels com COS válido; todas as classes.</p></div>
+          <div><h2>Estoque de COS médio por classe e ano</h2><p>COS médio (t/ha) dos pixels com COS válido; todas as classes.</p></div>
         </div>
         <div class="chart tall" id="heatChart"></div>
+        <div class="heat-legend">
+          <span id="heatMin">—</span>
+          <span class="ramp"></span>
+          <span id="heatMax">—</span>
+          <span class="unit">t/ha</span>
+          <span class="empty"><i></i> sem COS</span>
+        </div>
       </section>
 
       <section class="card">
