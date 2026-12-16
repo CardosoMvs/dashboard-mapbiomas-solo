@@ -499,13 +499,30 @@
 
   function renderScatter(agg) {
     const yi = ANOS.indexOf(S.ano);
+    const sub = $("#scatterSub");
+    if (sub) {
+      sub.innerHTML =
+        "Ano: <b>" + S.ano + "</b> · <b>●</b> média do mapa no ano · " +
+        "<b>○</b> média do treinamento (todos os anos; não usa o ano do gráfico).";
+    }
     const pts = USOS.map((u, i) => ({
       i,
       a: areaHa(agg, yi, i),
       c: meanC(agg, yi, i),
       stock: stockT(agg, yi, i),
     })).filter((p) => p.a > 0 && p.c != null && isFinite(p.c));
-    if (!agg.presentes || !pts.length) {
+
+    // Média dos pontos de treinamento por classe, todos os anos juntos.
+    const trein = D.treinamento || {};
+    const tPts = USOS.map((u, i) => {
+      const t = trein[String(u.cod)];
+      const a = areaHa(agg, yi, i);
+      return t && t.media_t_ha != null && a > 0
+        ? { i, a, c: t.media_t_ha, n: t.n, zeros: t.zeros || 0 }
+        : null;
+    }).filter(Boolean);
+
+    if (!agg.presentes || (!pts.length && !tPts.length)) {
       noData("scatterChart", "Sem área/estoque de COS válidos no ano selecionado.");
       return;
     }
@@ -519,16 +536,36 @@
       itemStyle: { color: USOS[p.i].cor },
       label: { show: top.has(p.i) },
     }));
+    const tData = tPts.map((p) => ({
+      name: USOS[p.i].nome,
+      value: [+p.a.toFixed(2), +p.c.toFixed(1)],
+      n: p.n,
+      zeros: p.zeros,
+      itemStyle: { color: "rgba(0,0,0,0)", borderColor: USOS[p.i].cor, borderWidth: 2 },
+    }));
     const c = colors();
     const ch = prep("scatterChart");
     ch.setOption(
       Object.assign(baseColors(), {
         tooltip: Object.assign(baseColors().tooltip, {
-          formatter: (p) =>
-            "<b>" + esc(p.name) + "</b><br>" +
-            "Área: <b>" + fmt0(p.value[0]) + " ha</b><br>" +
-            "COS médio: <b>" + fmt1(p.value[1]) + " t/ha</b><br>" +
-            "Estoque de COS: <b>" + stockText(p.data.stock) + "</b>",
+          formatter: (p) => {
+            if (p.seriesIndex === 1) {
+              return (
+                "<b>" + esc(p.name) + "</b><br>" +
+                "Área: <b>" + fmt0(p.value[0]) + " ha</b><br>" +
+                "COS médio (treinamento): <b>" + fmt1(p.value[1]) + " t/ha</b><br>" +
+                "n = <b>" + fmt0(p.data.n) + "</b> pontos" +
+                (p.data.zeros ? " (" + fmt0(p.data.zeros) + " com COS 0 ignorados)" : "") +
+                "<br><i>todos os anos; não considera o ano do gráfico (X = área da classe no ano)</i>"
+              );
+            }
+            return (
+              "<b>" + esc(p.name) + "</b><br>" +
+              "Área: <b>" + fmt0(p.value[0]) + " ha</b><br>" +
+              "COS médio (mapa, " + S.ano + "): <b>" + fmt1(p.value[1]) + " t/ha</b><br>" +
+              "Estoque de COS: <b>" + stockText(p.data.stock) + "</b>"
+            );
+          },
         }),
         grid: { left: 66, right: 30, top: 46, bottom: 54 },
         xAxis: Object.assign(
@@ -541,12 +578,24 @@
         ),
         series: [
           {
+            name: "Mapa (" + S.ano + ")",
             type: "scatter",
             data,
+            symbol: "circle",
             symbolSize: 11,
             label: { position: "right", color: c.text2, fontSize: 9, formatter: (p) => p.name },
             labelLayout: { hideOverlap: true },
             emphasis: { scale: 1.6, label: { show: true } },
+            z: 2,
+          },
+          {
+            name: "Treinamento (todos os anos)",
+            type: "scatter",
+            data: tData,
+            symbol: "circle",
+            symbolSize: 11,
+            z: 3,
+            emphasis: { scale: 1.6 },
           },
         ],
       }),
@@ -1048,6 +1097,16 @@
     ).join("");
     $("#nivelSel").value = S.nivel;
     $("#anoSel").value = S.ano;
+    const scAno = $("#scatterAno");
+    if (scAno) {
+      scAno.innerHTML = ANOS.map((a) => '<option value="' + a + '">' + a + "</option>").join("");
+      scAno.value = S.ano;
+      scAno.addEventListener("change", (e) => {
+        S.ano = +e.target.value;
+        $("#anoSel").value = S.ano;
+        renderAll();
+      });
+    }
     $("#intervaloSel").value = S.intervalo;
     $("#mapMetric").value = S.mapMetric;
     $("#mapBase").value = S.mapBase;
@@ -1068,6 +1127,8 @@
     });
     $("#anoSel").addEventListener("change", (e) => {
       S.ano = +e.target.value;
+      const sc = $("#scatterAno");
+      if (sc) sc.value = S.ano;
       renderAll();
     });
     $("#intervaloSel").addEventListener("change", (e) => {
