@@ -110,6 +110,10 @@
       <section class="card span2" id="composicao">
         <div class="card-head">
           <div><h2>Composição do uso da terra</h2><p>Área (ha) das classes marcadas, 1985–2025.</p></div>
+          <label class="round-toggle" title="Arredondar os valores exibidos (sem casas decimais)">
+            <input type="checkbox" data-round="comp">
+            <span>Arredondar</span>
+          </label>
         </div>
         <div class="chart medium" id="compChart"></div>
       </section>
@@ -117,6 +121,10 @@
       <section class="card" id="carbono">
         <div class="card-head">
           <div><h2>Estoque de COS médio por classe e ano</h2><p>COS médio (t/ha) dos pixels com COS válido; todas as classes.</p></div>
+          <label class="round-toggle" title="Arredondar os valores exibidos (sem casas decimais)">
+            <input type="checkbox" data-round="heat">
+            <span>Arredondar</span>
+          </label>
         </div>
         <div class="chart tall" id="heatChart"></div>
         <div class="heat-legend">
@@ -131,7 +139,13 @@
       <section class="card">
         <div class="card-head">
           <div><h2 id="scatterTitle">Área × estoque de COS no ano</h2><p id="scatterSub">Cada ponto é uma classe; eixo X em ha (escala log).</p></div>
-          <select id="scatterAno" class="mini" title="Ano do gráfico (ou média de todos os anos)"></select>
+          <div class="card-tools">
+            <label class="round-toggle" title="Arredondar os valores exibidos (sem casas decimais)">
+              <input type="checkbox" data-round="scatter">
+              <span>Arredondar</span>
+            </label>
+            <select id="scatterAno" class="mini" title="Ano do gráfico (ou média de todos os anos)"></select>
+          </div>
         </div>
         <div class="chart medium" id="scatterChart"></div>
       </section>
@@ -139,6 +153,10 @@
       <section class="card">
         <div class="card-head">
           <div><h2>Estoque de COS médio das classes visíveis</h2><p>Série anual; somente as classes marcadas.</p></div>
+          <label class="round-toggle" title="Arredondar os valores exibidos (sem casas decimais)">
+            <input type="checkbox" data-round="line">
+            <span>Arredondar</span>
+          </label>
         </div>
         <div class="chart medium" id="lineChart"></div>
       </section>
@@ -146,6 +164,10 @@
       <section class="card" id="conversoes">
         <div class="card-head">
           <div><h2>Conversões entre classes</h2><p id="sankeySub">Fluxos de pixels que mudaram de classe no intervalo.</p></div>
+          <label class="round-toggle" title="Arredondar os valores exibidos (sem casas decimais)">
+            <input type="checkbox" data-round="sankey">
+            <span>Arredondar</span>
+          </label>
         </div>
         <div class="chart sankey" id="sankeyChart"></div>
       </section>
@@ -153,6 +175,10 @@
       <section class="card span2">
         <div class="card-head">
           <div><h2>Ganho e perda por classe</h2><p>Fluxos brutos no intervalo (ha); perda aparece negativa.</p></div>
+          <label class="round-toggle" title="Arredondar os valores exibidos (sem casas decimais)">
+            <input type="checkbox" data-round="net">
+            <span>Arredondar</span>
+          </label>
         </div>
         <div class="chart medium" id="netChart"></div>
       </section>

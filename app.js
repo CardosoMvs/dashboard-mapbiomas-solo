@@ -43,16 +43,22 @@
   const fmt0 = (v) => (v == null || !isFinite(v) ? "—" : nf0.format(v));
   const fmt1 = (v) => (v == null || !isFinite(v) ? "—" : nf1.format(v));
   const fmt2 = (v) => (v == null || !isFinite(v) ? "—" : nf2.format(v));
+  // dec = casas decimais usadas quando o arredondamento está desligado.
+  const fmtVal = (v, dec, rnd) => {
+    if (v == null || !isFinite(v)) return "—";
+    if (rnd) return fmt0(v);
+    return dec <= 0 ? fmt0(v) : dec === 1 ? fmt1(v) : fmt2(v);
+  };
   const esc = (s) =>
     String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   // estoque em toneladas -> Mt, ou Gt quando passa de 1 bilhão de t
-  function stockInfo(t) {
+  function stockInfo(t, rnd) {
     if (t == null || !isFinite(t)) return { num: "—", unit: "Mt", text: "—" };
-    if (t >= 1e9) return { num: fmt2(t / 1e9), unit: "Gt", text: fmt2(t / 1e9) + " Gt" };
-    return { num: fmt1(t / 1e6), unit: "Mt", text: fmt1(t / 1e6) + " Mt" };
+    if (t >= 1e9) return { num: fmtVal(t / 1e9, 2, rnd), unit: "Gt", text: fmtVal(t / 1e9, 2, rnd) + " Gt" };
+    return { num: fmtVal(t / 1e6, 1, rnd), unit: "Mt", text: fmtVal(t / 1e6, 1, rnd) + " Mt" };
   }
-  const stockText = (t) => stockInfo(t).text;
+  const stockText = (t, rnd) => stockInfo(t, rnd).text;
 
   const S = {
     nivel: "estado",
@@ -63,6 +69,8 @@
     mapMetric: "carbono",
     mapBase: root.dataset.theme === "dark" ? "escuro" : "claro",
     scatterTodos: false,
+    // Arredondamento dos valores exibidos, por gráfico (desligado por padrão).
+    round: { comp: false, heat: false, scatter: false, line: false, sankey: false, net: false },
   };
 
   let lastAgg = null;
@@ -354,7 +362,13 @@
       return;
     }
     const c = colors();
+    const rnd = S.round.comp;
     const ch = prep("compChart");
+    const yAxis = Object.assign(
+      { type: "value", name: "ha", nameTextStyle: { color: c.text2 }, nameGap: 12 },
+      axis(c)
+    );
+    if (rnd) yAxis.axisLabel = Object.assign({}, yAxis.axisLabel, { formatter: (v) => fmt0(v) });
     const series = vis.map((i) => ({
       name: USOS[i].nome,
       type: "line",
@@ -380,10 +394,7 @@
         },
         grid: { left: 88, right: 24, top: 30, bottom: 58 },
         xAxis: Object.assign({ type: "category", data: ANOS, boundaryGap: false }, axis(c)),
-        yAxis: Object.assign(
-          { type: "value", name: "ha", nameTextStyle: { color: c.text2 }, nameGap: 12 },
-          axis(c)
-        ),
+        yAxis,
         series,
       }),
       true
@@ -412,10 +423,11 @@
     if (!isFinite(min)) min = 0;
     min = Math.max(0, Math.floor(min));
     max = Math.max(min + 1, Math.ceil(max));
+    const rnd = S.round.heat;
     const hmin = $("#heatMin");
     const hmax = $("#heatMax");
-    if (hmin) hmin.textContent = fmt1(min);
-    if (hmax) hmax.textContent = fmt1(max);
+    if (hmin) hmin.textContent = fmtVal(min, 1, rnd);
+    if (hmax) hmax.textContent = fmtVal(max, 1, rnd);
     const c = colors();
     const ch = prep("heatChart");
     ch.setOption(
@@ -425,7 +437,7 @@
             const i = rows[p.value[1]];
             return (
               "<b>" + esc(USOS[i].nome) + "</b><br>" +
-              ANOS[p.value[0]] + ": <b>" + fmt1(p.value[2]) + " t/ha</b>"
+              ANOS[p.value[0]] + ": <b>" + fmtVal(p.value[2], 1, rnd) + " t/ha</b>"
             );
           },
         }),
@@ -466,7 +478,13 @@
       return;
     }
     const c = colors();
+    const rnd = S.round.line;
     const ch = prep("lineChart");
+    const yAxis = Object.assign(
+      { type: "value", name: "t/ha", nameGap: 12, nameTextStyle: { color: c.text2 } },
+      axis(c)
+    );
+    if (rnd) yAxis.axisLabel = Object.assign({}, yAxis.axisLabel, { formatter: (v) => fmt0(v) });
     const series = vis.map((i) => ({
       name: USOS[i].nome,
       type: "line",
@@ -483,7 +501,7 @@
       Object.assign(baseColors(), {
         tooltip: Object.assign(baseColors().tooltip, {
           trigger: "axis",
-          valueFormatter: (v) => (v == null ? "—" : fmt1(v) + " t/ha"),
+          valueFormatter: (v) => (v == null ? "—" : fmtVal(v, 1, rnd) + " t/ha"),
         }),
         legend: {
           type: "scroll",
@@ -493,10 +511,7 @@
         },
         grid: { left: 58, right: 24, top: 32, bottom: 58 },
         xAxis: Object.assign({ type: "category", data: ANOS, boundaryGap: false }, axis(c)),
-        yAxis: Object.assign(
-          { type: "value", name: "t/ha", nameGap: 12, nameTextStyle: { color: c.text2 } },
-          axis(c)
-        ),
+        yAxis,
         series,
       }),
       true
@@ -505,6 +520,7 @@
 
   function renderScatter(agg) {
     const todos = !!S.scatterTodos;
+    const rnd = S.round.scatter;
     const yi = ANOS.indexOf(S.ano);
     const title = $("#scatterTitle");
     if (title) {
@@ -576,6 +592,18 @@
       itemStyle: { color: "rgba(0,0,0,0)", borderColor: USOS[p.i].cor, borderWidth: 2 },
     }));
     const c = colors();
+    const xAxis = Object.assign(
+      { type: "log", name: "ha (log)", nameTextStyle: { color: c.text2 } },
+      axis(c)
+    );
+    const yAxis = Object.assign(
+      { type: "value", name: "t/ha", nameGap: 12, nameTextStyle: { color: c.text2 } },
+      axis(c)
+    );
+    if (rnd) {
+      xAxis.axisLabel = Object.assign({}, xAxis.axisLabel, { formatter: (v) => fmt0(v) });
+      yAxis.axisLabel = Object.assign({}, yAxis.axisLabel, { formatter: (v) => fmt0(v) });
+    }
     const ch = prep("scatterChart");
     ch.setOption(
       Object.assign(baseColors(), {
@@ -585,7 +613,7 @@
               return (
                 "<b>" + esc(p.name) + "</b><br>" +
                 "Área" + (todos ? " média anual" : "") + ": <b>" + fmt0(p.value[0]) + " ha</b><br>" +
-                "COS médio (treinamento): <b>" + fmt1(p.value[1]) + " t/ha</b><br>" +
+                "COS médio (treinamento): <b>" + fmtVal(p.value[1], 1, rnd) + " t/ha</b><br>" +
                 "n = <b>" + fmt0(p.data.n) + "</b> pontos" +
                 (p.data.zeros ? " (" + fmt0(p.data.zeros) + " com COS 0 ignorados)" : "") +
                 "<br><i>todos os anos" +
@@ -597,21 +625,15 @@
               "<b>" + esc(p.name) + "</b><br>" +
               "Área" + (todos ? " média anual" : "") + ": <b>" + fmt0(p.value[0]) + " ha</b><br>" +
               "COS médio (mapa, " + (todos ? "média 1985–2025" : S.ano) + "): <b>" +
-              fmt1(p.value[1]) + " t/ha</b><br>" +
+              fmtVal(p.value[1], 1, rnd) + " t/ha</b><br>" +
               (todos ? "Estoque médio anual" : "Estoque de COS") + ": <b>" +
-              stockText(p.data.stock) + "</b>"
+              stockText(p.data.stock, rnd) + "</b>"
             );
           },
         }),
         grid: { left: 66, right: 30, top: 46, bottom: 54 },
-        xAxis: Object.assign(
-          { type: "log", name: "ha (log)", nameTextStyle: { color: c.text2 } },
-          axis(c)
-        ),
-        yAxis: Object.assign(
-          { type: "value", name: "t/ha", nameGap: 12, nameTextStyle: { color: c.text2 } },
-          axis(c)
-        ),
+        xAxis,
+        yAxis,
         series: [
           {
             name: "Mapa (" + (todos ? "média 1985–2025" : S.ano) + ")",
@@ -660,6 +682,7 @@
       return;
     }
     const c = colors();
+    const rnd = S.round.sankey;
     const ch = prep("sankeyChart");
     const [a, b] = S.intervalo.split("-");
     const labels = top.map((x) => USOS[x.f].nome + " → " + USOS[x.t].nome);
@@ -689,8 +712,8 @@
           axisLabel: {
             color: c.text2,
             formatter: (v) =>
-              v >= 1e6 ? (v / 1e6).toFixed(1) + " mi" :
-              v >= 1e3 ? (v / 1e3).toFixed(0) + " mil" : v,
+              v >= 1e6 ? (v / 1e6).toFixed(rnd ? 0 : 1) + " mi" :
+              v >= 1e3 ? (v / 1e3).toFixed(0) + " mil" : (rnd ? fmt0(v) : v),
           },
         }),
         yAxis: Object.assign(
@@ -745,6 +768,7 @@
       return;
     }
     const c = colors();
+    const rnd = S.round.net;
     const ch = prep("netChart");
     ch.setOption(
       Object.assign(baseColors(), {
@@ -779,8 +803,8 @@
           axisLabel: {
             color: c.text2,
             formatter: (v) =>
-              Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1) + " mi" :
-              Math.abs(v) >= 1e3 ? (v / 1e3).toFixed(0) + " mil" : v,
+              Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(rnd ? 0 : 1) + " mi" :
+              Math.abs(v) >= 1e3 ? (v / 1e3).toFixed(0) + " mil" : (rnd ? fmt0(v) : v),
           },
         }),
         series: [
@@ -1202,6 +1226,27 @@
     if (pv) {
       urlVis = pv.split(",").map(Number).filter((i) => Number.isInteger(i) && i >= 0 && i < NU);
     }
+
+    // Ativáveis "Arredondar" por gráfico (desligados por padrão).
+    const renderers = {
+      comp: renderComp,
+      heat: renderHeat,
+      scatter: renderScatter,
+      line: renderLine,
+      sankey: renderSankey,
+      net: renderNet,
+    };
+    $$(".round-toggle input[data-round]").forEach((cb) => {
+      const key = cb.dataset.round;
+      const label = cb.closest(".round-toggle");
+      cb.checked = !!S.round[key];
+      if (label) label.classList.toggle("is-on", cb.checked);
+      cb.addEventListener("change", () => {
+        S.round[key] = cb.checked;
+        if (label) label.classList.toggle("is-on", cb.checked);
+        if (lastAgg && renderers[key]) renderers[key](lastAgg);
+      });
+    });
 
     buildUsoChecks();
     buildRegiaoOptions();
