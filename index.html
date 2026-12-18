@@ -406,14 +406,54 @@
 
     <div class="guide" id="guideInspetor" hidden>
       <div class="grid">
+        <section class="card span2" id="pxPickerCard">
+          <div class="card-head">
+            <div><h2>Escolher pixel</h2><p>Filtre os eventos por recorte, uso e comportamento; clique num resultado para abrir a série.</p></div>
+            <div class="px-picker-head">
+              <span class="px-badge" id="pxPickCount">—</span>
+              <button id="pxPickClear" class="px-btn" type="button">Limpar filtros</button>
+            </div>
+          </div>
+          <div class="px-picker-grid">
+            <label>Recorte — UF<select id="pxPickUf"></select></label>
+            <label>Bioma<select id="pxPickBm"></select></label>
+            <label>Município (busca)<input type="text" id="pxPickSearch" placeholder="parte do nome"></label>
+            <label>Uso (origem ou destino)<select id="pxPickUse"></select></label>
+            <label>Comportamento<select id="pxPickBehavior">
+              <option value="todos">Todos</option>
+              <option value="com_uso">Com mudança de uso</option>
+              <option value="sem_uso">Sem mudança de uso</option>
+              <option value="positivo">ΔCOS positivo</option>
+              <option value="negativo">ΔCOS negativo</option>
+              <option value="forte">|ΔCOS| ≥ 10 t/ha</option>
+            </select></label>
+            <label>Ano<select id="pxPickYear"></select></label>
+            <label>|ΔCOS| mínimo<select id="pxPickDelta">
+              <option value="0">Qualquer</option>
+              <option value="3">3 t/ha</option>
+              <option value="5">5 t/ha</option>
+              <option value="10">10 t/ha</option>
+              <option value="20">20 t/ha</option>
+              <option value="50">50 t/ha</option>
+            </select></label>
+            <label>Ordenar por<select id="pxPickSort">
+              <option value="delta">|ΔCOS| (maior)</option>
+              <option value="ano">Ano (recente)</option>
+              <option value="mun">Município</option>
+            </select></label>
+          </div>
+          <div class="table-wrap px-picker-results">
+            <table class="px-table" id="pxPickTable"></table>
+          </div>
+        </section>
+
         <section class="card span2">
           <div class="card-head px-inspector-head">
             <div>
               <h2 id="pxInspectorTitle">Série do pixel</h2>
-              <p class="px-inspector-meta" id="pxInspectorSub">Selecione um evento no ranking ou clique no mapa.</p>
+              <p class="px-inspector-meta" id="pxInspectorSub">Filtre e escolha um pixel acima; ou clique num ponto do mapa.</p>
             </div>
             <div class="px-inspector-tools">
-              <select id="pxEventPick" class="px-select-inline" title="Escolher um evento"></select>
               <a id="pxEarthLink" class="px-badge" target="_blank" rel="noopener"
                  title="Abrir este ponto no Google Earth; use as imagens históricas para trocar o ano">Abrir no Google Earth</a>
             </div>
@@ -432,7 +472,14 @@
             </select></label>
             <label>Opacidade <input id="pxMbOpacity" type="range" min="0" max="100" step="5" value="75"><span id="pxMbOpacityVal">75%</span></label>
             <label class="px-check"><input type="checkbox" id="pxMbClip" checked> Só no buffer</label>
-            <span class="px-hint-inline">O buffer define a área da camada MapBiomas; desmarque para o mapa todo.</span>
+            <label>Outros pontos <select id="pxPointsMode" class="px-select-inline">
+              <option value="events" selected>Eventos</option>
+              <option value="samples">Amostras</option>
+              <option value="both">Eventos + amostras</option>
+              <option value="none">Nenhum</option>
+            </select></label>
+            <span class="px-badge" id="pxNeighbors" title="Eventos do ranking em um raio de 5 km">—</span>
+            <span class="px-hint-inline">Buffer branco recorta o MapBiomas; círculo laranja = 5 km; eventos: laranja Δ+, azul Δ−.</span>
           </div>
           <div class="px-inspector-grid">
             <div id="pxMap"></div>

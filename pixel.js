@@ -24,6 +24,7 @@
     bufferRadius: 300,
     mbOpacity: 0.75,
     mbClip: true,
+    pointsMode: "events",
   };
 
   let pxMap = null;
@@ -588,9 +589,6 @@
       const y = $("#pxMbYear");
       if (y) y.value = String(state.mbYear);
     }
-    const idx = (P.eventos || []).indexOf(e);
-    const pick = $("#pxEventPick");
-    if (pick && idx >= 0) pick.value = String(idx);
     showGuide("inspetor");
   }
 
@@ -815,6 +813,10 @@
   let mbCache = new Map();
   let mbSeq = 0;
   let pxBufferCircle = null;
+  let pxNeighborCircle = null;
+  let pointsLayer = null;
+  let pointRenderer = null;
+  let lastPickerEvents = [];
 
   function ensureMap() {
     const el = $("#pxMap");
@@ -874,6 +876,94 @@
     el.style.clipPath = "circle(" + r + "px at " + x + "px " + y + "px)";
   }
 
+  function haversineKm(lat1, lon1, lat2, lon2) {
+    const R = 6371;
+    const dLat = ((lat2 - lat1) * Math.PI) / 180;
+    const dLon = ((lon2 - lon1) * Math.PI) / 180;
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function updateNeighbors() {
+    const el = $("#pxNeighbors");
+    if (!el) return;
+    const e = currentSource();
+    if (!e || e.lon == null || e.lat == null) {
+      el.textContent = "—";
+      return;
+    }
+    let n = 0;
+    getFilteredEvents().forEach((x) => {
+      if (x === e || x.lon == null || x.lat == null) return;
+      if (haversineKm(Number(e.lat), Number(e.lon), Number(x.lat), Number(x.lon)) <= 5) n++;
+    });
+    el.textContent = fmt0(n) + " eventos em 5 km";
+  }
+
+  function renderPoints() {
+    if (!ensureMap()) return;
+    if (pointsLayer) {
+      if (pxMap && pxMap.hasLayer(pointsLayer)) pxMap.removeLayer(pointsLayer);
+      pointsLayer = null;
+    }
+    if (state.pointsMode === "none") return;
+    pointsLayer = L.layerGroup();
+    if (!pointRenderer) pointRenderer = L.canvas({ padding: 0.3 });
+    const renderer = pointRenderer;
+    const selected = currentSource();
+    if (state.pointsMode === "events" || state.pointsMode === "both") {
+      getFilteredEvents().forEach((e) => {
+        if (e === selected || e.lon == null || e.lat == null) return;
+        const m = L.circleMarker([Number(e.lat), Number(e.lon)], {
+          renderer,
+          radius: 3.4,
+          color: "#ffffff",
+          weight: 0.6,
+          fillColor: e.delta >= 0 ? "#cc4c02" : "#2166ac",
+          fillOpacity: 0.72,
+        });
+        m.bindTooltip(
+          "<b>" + esc(e.uf) + " " + e.ano + "</b><br>" +
+          "Δ " + fmtSigned(e.delta) + " t/ha · " +
+          esc(usoName(e.de)) + " → " + esc(usoName(e.para)) +
+          "<br><i>clique para abrir</i>"
+        );
+        m.on("click", () => openEvent(e));
+        pointsLayer.addLayer(m);
+      });
+    }
+    if (state.pointsMode === "samples" || state.pointsMode === "both") {
+      const uf = pickerVal("pxPickUf");
+      const bm = pickerVal("pxPickBm");
+      (P.amostra || []).forEach((s) => {
+        if (s.lon == null || s.lat == null) return;
+        if (uf && s.uf !== uf) return;
+        if (bm && Number(s.bm) !== Number(bm)) return;
+        const m = L.circleMarker([Number(s.lat), Number(s.lon)], {
+          renderer,
+          radius: 2.2,
+          color: "#ffffff",
+          weight: 0.4,
+          fillColor: "#8a949e",
+          fillOpacity: 0.55,
+        });
+        m.bindTooltip(
+          "<b>Amostra · " + esc(s.uf) + "</b><br>" +
+          esc(munName(s.mun)) + "<br>" + esc(s.tipologia || "")
+        );
+        pointsLayer.addLayer(m);
+      });
+    }
+    pointsLayer.addTo(pxMap);
+    if (pxNeighborCircle) pxNeighborCircle.bringToFront();
+    if (pxBufferCircle) pxBufferCircle.bringToFront();
+    if (pxRect) pxRect.bringToFront();
+    if (pxMarker) pxMarker.bringToFront();
+  }
+
   function updateMap(src) {
     if (!ensureMap() || !src) return;
     if (src.lon != null && src.lat != null) {
@@ -902,6 +992,16 @@
           weight: 1.4,
           fill: false,
           dashArray: "5,4",
+        }).addTo(pxMap);
+        if (pxNeighborCircle) pxMap.removeLayer(pxNeighborCircle);
+        pxNeighborCircle = L.circle([lat, lon], {
+          radius: 5000,
+          color: "#f0a35e",
+          weight: 1,
+          fill: false,
+          dashArray: "2,4",
+          opacity: 0.55,
+          interactive: false,
         }).addTo(pxMap);
       }
     }
@@ -1037,6 +1137,14 @@
         }
       });
     }
+    const points = $("#pxPointsMode");
+    if (points) {
+      points.value = state.pointsMode;
+      points.addEventListener("change", (e) => {
+        state.pointsMode = e.target.value;
+        renderPoints();
+      });
+    }
     updateEarthLink();
   }
 
@@ -1044,30 +1152,183 @@
     return state.event || (P.eventos && P.eventos[0]) || null;
   }
 
-  /* ------------------------------ inspetor ------------------------------ */
-  function buildEventPick() {
-    const pick = $("#pxEventPick");
-    if (!pick) return;
-    pick.innerHTML = (P.eventos || [])
+  /* ------------------------------ inspetor / seletor ------------------------------ */
+  function pickerVal(id) {
+    const el = document.getElementById(id);
+    return el ? el.value : "";
+  }
+
+  function getFilteredEvents() {
+    const uf = pickerVal("pxPickUf");
+    const bm = pickerVal("pxPickBm");
+    const use = pickerVal("pxPickUse");
+    const behavior = pickerVal("pxPickBehavior") || "todos";
+    const year = pickerVal("pxPickYear");
+    const delta = Number(pickerVal("pxPickDelta") || 0);
+    const search = (pickerVal("pxPickSearch") || "").trim().toLowerCase();
+    const sort = pickerVal("pxPickSort") || "delta";
+    const arr = (P.eventos || []).filter((e) => {
+      if (uf && e.uf !== uf) return false;
+      if (bm && Number(e.bm) !== Number(bm)) return false;
+      if (use && Number(e.de) !== Number(use) && Number(e.para) !== Number(use)) return false;
+      if (year && Number(e.ano) !== Number(year)) return false;
+      if (Math.abs(e.delta) < delta) return false;
+      if (behavior === "com_uso" && !e.mudou_uso) return false;
+      if (behavior === "sem_uso" && e.mudou_uso) return false;
+      if (behavior === "positivo" && e.delta <= 0) return false;
+      if (behavior === "negativo" && e.delta >= 0) return false;
+      if (behavior === "forte" && Math.abs(e.delta) < 10) return false;
+      if (search) {
+        const nm = (munName(e.mun) || "").toLowerCase();
+        if (!nm.includes(search) && !e.uf.toLowerCase().includes(search)) return false;
+      }
+      return true;
+    });
+    if (sort === "delta") arr.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || b.ano - a.ano);
+    else if (sort === "ano") arr.sort((a, b) => b.ano - a.ano || Math.abs(b.delta) - Math.abs(a.delta));
+    else arr.sort((a, b) => munName(a.mun).localeCompare(munName(b.mun)) || b.ano - a.ano);
+    return arr;
+  }
+
+  function renderPicker() {
+    const arr = getFilteredEvents();
+    lastPickerEvents = arr;
+    const count = $("#pxPickCount");
+    if (count) count.textContent = fmt0(arr.length) + " evento(s)" + (arr.length > 40 ? " · 40 na lista" : "");
+    const table = $("#pxPickTable");
+    if (!table) return;
+    if (!arr.length) {
+      table.innerHTML = '<tbody><tr><td class="muted">Nenhum evento com esses filtros.</td></tr></tbody>';
+      return;
+    }
+    const head =
+      "<thead><tr><th>UF</th><th>Município</th><th>Ano</th><th>Transição</th>" +
+      "<th class='num'>ΔCOS</th><th>Uso</th></tr></thead>";
+    const body = arr
+      .slice(0, 40)
       .map(
         (e, i) =>
-          "<option value='" + i + "'>" + esc(e.uf) + " " + e.ano + " · " +
-          esc(usoName(e.de)) + " → " + esc(usoName(e.para)) +
-          " · Δ " + fmtSigned(e.delta) + "</option>"
+          "<tr data-idx='" + i + "' class='" + (e === state.event ? "sel" : "") + "'>" +
+          "<td><b>" + esc(e.uf) + "</b></td>" +
+          "<td>" + esc(munName(e.mun)) + "</td>" +
+          "<td>" + e.ano + "</td>" +
+          "<td>" + esc(usoName(e.de)) + " → " + esc(usoName(e.para)) + "</td>" +
+          "<td class='num " + (e.delta >= 0 ? "up" : "down") + "'>" + fmtSigned(e.delta) + "</td>" +
+          "<td>" + (e.mudou_uso ? "com" : "sem") + "</td></tr>"
       )
       .join("");
-    if (state.event) {
-      const idx = (P.eventos || []).indexOf(state.event);
-      if (idx >= 0) pick.value = String(idx);
-    }
+    table.innerHTML = head + "<tbody>" + body + "</tbody>";
   }
+
+  function applyPickerFilters() {
+    const arr = getFilteredEvents();
+    if (arr.length && (!state.event || !arr.includes(state.event))) {
+      state.event = arr[0];
+      if (state.event.ano) {
+        state.mbYear = Number(state.event.ano);
+        const y = $("#pxMbYear");
+        if (y) y.value = String(state.mbYear);
+      }
+      renderInspector();
+      return;
+    }
+    renderPicker();
+    renderPoints();
+    updateNeighbors();
+  }
+
+  function buildPickerControls() {
+    const uf = $("#pxPickUf");
+    if (uf) {
+      uf.innerHTML =
+        "<option value=''>Todas as UFs</option>" +
+        ufMeta
+          .slice()
+          .sort((a, b) => a.sigla.localeCompare(b.sigla))
+          .map((u) => "<option value='" + esc(u.sigla) + "'>" + esc(u.sigla) + " — " + esc(u.nome) + "</option>")
+          .join("");
+      uf.value = "";
+    }
+    const bm = $("#pxPickBm");
+    if (bm) {
+      bm.innerHTML =
+        "<option value=''>Todos os biomas</option>" +
+        (P.meta.biomas || [])
+          .map((b) => "<option value='" + b.v + "'>" + esc(b.nome) + "</option>")
+          .join("");
+      bm.value = "";
+    }
+    const use = $("#pxPickUse");
+    if (use) {
+      use.innerHTML =
+        "<option value=''>Todas as classes</option>" +
+        classes
+          .slice()
+          .sort((a, b) => Number(a.cod) - Number(b.cod))
+          .map((u) => "<option value='" + u.cod + "'>" + esc(u.cod) + " — " + esc(u.nome) + "</option>")
+          .join("");
+      use.value = "";
+    }
+    const year = $("#pxPickYear");
+    if (year) {
+      year.innerHTML =
+        "<option value=''>Todos os anos</option>" +
+        anos
+          .slice()
+          .reverse()
+          .map((a) => "<option value='" + a + "'>" + a + "</option>")
+          .join("");
+      year.value = "";
+    }
+    const behavior = $("#pxPickBehavior");
+    if (behavior) behavior.value = "todos";
+    const delta = $("#pxPickDelta");
+    if (delta) delta.value = "0";
+    const sort = $("#pxPickSort");
+    if (sort) sort.value = "delta";
+
+    ["pxPickUf", "pxPickBm", "pxPickUse", "pxPickBehavior", "pxPickYear", "pxPickDelta", "pxPickSort"].forEach((id) => {
+      const el = $("#" + id);
+      if (el)
+        el.addEventListener("change", applyPickerFilters);
+    });
+    const search = $("#pxPickSearch");
+    let searchTimer = null;
+    if (search)
+      search.addEventListener("input", () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(applyPickerFilters, 180);
+      });
+    const clear = $("#pxPickClear");
+    if (clear)
+      clear.addEventListener("click", () => {
+        ["pxPickUf", "pxPickBm", "pxPickUse", "pxPickBehavior", "pxPickYear", "pxPickDelta", "pxPickSort"].forEach((id) => {
+          const el = $("#" + id);
+          if (!el) return;
+          el.value = id === "pxPickBehavior" ? "todos" : id === "pxPickDelta" ? "0" : id === "pxPickSort" ? "delta" : "";
+        });
+        if (search) search.value = "";
+        applyPickerFilters();
+      });
+    const table = $("#pxPickTable");
+    if (table)
+      table.addEventListener("click", (e) => {
+        const tr = e.target.closest("tr[data-idx]");
+        if (!tr) return;
+        const ev = lastPickerEvents[Number(tr.dataset.idx)];
+        if (ev) openEvent(ev);
+      });
+    renderPicker();
+  }
+
   function renderInspector() {
     if (!P) {
       empty("pxInspectorChart", "pixel_data.js não encontrado.");
       return;
     }
     if (!state.event) {
-      state.event = (P.eventos || [])[0] || null;
+      const filtered = getFilteredEvents();
+      state.event = filtered[0] || (P.eventos || [])[0] || null;
       if (!state.event) {
         empty("pxInspectorChart", "Nenhum evento disponível.");
         return;
@@ -1127,13 +1388,11 @@
       " t/ha (Δ <b>" + fmtSigned(e.delta) + "</b>) · " +
       esc(usoName(e.de)) + " → " + esc(usoName(e.para)) +
       " · " + (e.mudou_uso ? "com" : "sem") + " mudança de uso";
-    const pick = $("#pxEventPick");
-    if (pick) {
-      const idx = (P.eventos || []).indexOf(e);
-      if (idx >= 0) pick.value = String(idx);
-    }
     renderUseStrip(e);
+    renderPicker();
     updateMap(e);
+    renderPoints();
+    updateNeighbors();
     updateMapBiomas();
     const themeLabel = MB_THEMES[state.mbTheme] ? MB_THEMES[state.mbTheme].label : "desligada";
     $("#pxInspectorNote").innerHTML =
@@ -1215,7 +1474,6 @@
       if (periods.length && !periods.includes(state.periodo)) state.periodo = periods[0];
       perSel.value = state.periodo;
     }
-    buildEventPick();
   }
 
   function updateSampleInfo() {
@@ -1268,6 +1526,7 @@
       return;
     }
     buildSelects();
+    buildPickerControls();
     buildMapBiomasControls();
     updateSampleInfo();
 
@@ -1321,20 +1580,6 @@
         state.periodo = e.target.value;
         if (state.guide === "carbono") renderTransitions();
       });
-    const pick = $("#pxEventPick");
-    if (pick)
-      pick.addEventListener("change", (e) => {
-        const ev = (P.eventos || [])[Number(e.target.value)] || null;
-        if (!ev) return;
-        state.event = ev;
-        if (ev.ano) {
-          state.mbYear = Number(ev.ano);
-          const y = $("#pxMbYear");
-          if (y) y.value = String(state.mbYear);
-        }
-        renderInspector();
-      });
-
     const evTable = $("#pxEventsTable");
     if (evTable)
       evTable.addEventListener("click", (e) => {
