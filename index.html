@@ -414,20 +414,23 @@
             </div>
             <div class="px-inspector-tools">
               <select id="pxEventPick" class="px-select-inline" title="Escolher um evento"></select>
-              <span class="px-badge" id="pxApiStatus">API local: verificando…</span>
+              <a id="pxMapBiomasLink" class="px-badge" target="_blank" rel="noopener"
+                 title="Abrir este tema e ano na plataforma MapBiomas">Abrir no MapBiomas</a>
             </div>
           </div>
           <div class="px-map-tools">
-            <label>Ano do buffer <select id="pxBufferYear" class="px-select-inline"></select></label>
-            <label>Raio <select id="pxRadius" class="px-select-inline">
-              <option value="3">3 px</option>
-              <option value="5">5 px</option>
-              <option value="10" selected>10 px</option>
-              <option value="15">15 px</option>
+            <label>MapBiomas <select id="pxMbTheme" class="px-select-inline">
+              <option value="coverage" selected>Uso e cobertura</option>
+              <option value="soil">Estoque de COS</option>
+              <option value="">Nenhuma</option>
             </select></label>
-            <label class="px-check"><input type="checkbox" id="pxShowUse" checked> Uso</label>
-            <label class="px-check"><input type="checkbox" id="pxShowCos" checked> COS</label>
-            <span class="px-hint-inline">Clique no mapa para escolher um pixel.</span>
+            <label>Ano <select id="pxMbYear" class="px-select-inline"></select></label>
+            <label>Buffer <select id="pxRadius" class="px-select-inline">
+              <option value="150">150 m</option>
+              <option value="300" selected>300 m</option>
+              <option value="600">600 m</option>
+            </select></label>
+            <span class="px-hint-inline">Camada real do MapBiomas; o círculo marca o buffer. Escolha “Nenhuma” para ver só o satélite.</span>
           </div>
           <div class="px-inspector-grid">
             <div id="pxMap"></div>
