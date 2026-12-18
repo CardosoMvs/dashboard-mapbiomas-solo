@@ -445,6 +445,10 @@
           <div class="table-wrap px-picker-results">
             <table class="px-table" id="pxPickTable"></table>
           </div>
+          <div class="px-picker-foot">
+            <button id="pxPickMore" class="px-btn" type="button">Mostrar mais 100</button>
+            <button id="pxPickAll" class="px-btn" type="button">Mostrar todos</button>
+          </div>
         </section>
 
         <section class="card span2">
@@ -479,11 +483,20 @@
               <option value="none">Nenhum</option>
             </select></label>
             <span class="px-badge" id="pxNeighbors" title="Eventos do ranking em um raio de 5 km">—</span>
-            <span class="px-hint-inline">Buffer branco recorta o MapBiomas; círculo laranja = 5 km; eventos: laranja Δ+, azul Δ−.</span>
+            <span class="px-hint-inline">Buffer branco recorta o MapBiomas; círculo laranja = 5 km; eventos: vermelho Δ+, azul Δ−.</span>
           </div>
           <div class="px-inspector-grid">
             <div id="pxMap"></div>
             <div class="chart medium" id="pxInspectorChart"></div>
+          </div>
+          <div class="px-map-legend" id="pxMapLegend">
+            <span><i class="dot event-pos"></i> evento com ΔCOS positivo</span>
+            <span><i class="dot event-neg"></i> evento com ΔCOS negativo</span>
+            <span><i class="dot sample"></i> amostra</span>
+            <span><i class="dot selected"></i> pixel selecionado</span>
+            <span><i class="ring buffer"></i> buffer 150/300/600 m</span>
+            <span><i class="ring radius5"></i> raio de 5 km</span>
+            <span><i class="square"></i> footprint do pixel (~30 m)</span>
           </div>
           <div class="use-strip" id="pxUseStrip"></div>
           <div class="use-strip-legend" id="pxUseLegend"></div>

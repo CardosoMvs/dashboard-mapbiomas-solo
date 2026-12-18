@@ -25,6 +25,7 @@
     mbOpacity: 0.75,
     mbClip: true,
     pointsMode: "events",
+    pickerLimit: 40,
   };
 
   let pxMap = null;
@@ -922,7 +923,7 @@
           radius: 3.4,
           color: "#ffffff",
           weight: 0.6,
-          fillColor: e.delta >= 0 ? "#cc4c02" : "#2166ac",
+          fillColor: e.delta >= 0 ? "#d03535" : "#2166ac",
           fillOpacity: 0.72,
         });
         m.bindTooltip(
@@ -976,7 +977,7 @@
           radius: 6,
           color: "#ffffff",
           weight: 2,
-          fillColor: colors().accent,
+          fillColor: "#6a4ce2",
           fillOpacity: 1,
         }).addTo(pxMap);
         const d = 0.000135;
@@ -1193,8 +1194,17 @@
   function renderPicker() {
     const arr = getFilteredEvents();
     lastPickerEvents = arr;
+    const shown = Math.min(state.pickerLimit, arr.length);
     const count = $("#pxPickCount");
-    if (count) count.textContent = fmt0(arr.length) + " evento(s)" + (arr.length > 40 ? " · 40 na lista" : "");
+    if (count) {
+      count.textContent =
+        fmt0(arr.length) + " evento(s)" +
+        (shown < arr.length ? " · exibindo " + fmt0(shown) : " · todos");
+    }
+    const more = $("#pxPickMore");
+    const all = $("#pxPickAll");
+    if (more) more.hidden = !arr.length || shown >= arr.length;
+    if (all) all.hidden = !arr.length || shown >= arr.length;
     const table = $("#pxPickTable");
     if (!table) return;
     if (!arr.length) {
@@ -1205,7 +1215,7 @@
       "<thead><tr><th>UF</th><th>Município</th><th>Ano</th><th>Transição</th>" +
       "<th class='num'>ΔCOS</th><th>Uso</th></tr></thead>";
     const body = arr
-      .slice(0, 40)
+      .slice(0, shown)
       .map(
         (e, i) =>
           "<tr data-idx='" + i + "' class='" + (e === state.event ? "sel" : "") + "'>" +
@@ -1221,6 +1231,7 @@
   }
 
   function applyPickerFilters() {
+    state.pickerLimit = 40;
     const arr = getFilteredEvents();
     if (arr.length && (!state.event || !arr.includes(state.event))) {
       state.event = arr[0];
@@ -1309,6 +1320,18 @@
         });
         if (search) search.value = "";
         applyPickerFilters();
+      });
+    const more = $("#pxPickMore");
+    if (more)
+      more.addEventListener("click", () => {
+        state.pickerLimit += 100;
+        renderPicker();
+      });
+    const all = $("#pxPickAll");
+    if (all)
+      all.addEventListener("click", () => {
+        state.pickerLimit = lastPickerEvents.length;
+        renderPicker();
       });
     const table = $("#pxPickTable");
     if (table)
