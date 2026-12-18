@@ -246,7 +246,7 @@
           <option value="mean">Média do Δ</option>
         </select>
       </div>
-      <div class="hint">Amostra de 1 tile por UF. Serve para diagnóstico e para calibrar a passada nacional; não é o censo dos 9,78 bi de pixels.</div>
+      <div class="hint">Amostra de 25% do Brasil (769 tiles). Serve para diagnóstico e para calibrar a passada nacional; não é o censo dos 9,78 bi de pixels.</div>
     </div>
 
     <div class="card">
@@ -278,12 +278,12 @@
         <h1>Análise por <span class="hl">pixel</span> <span class="unit">uso × COS</span></h1>
         <p class="lede">
           Trajetórias completas de uso e carbono orgânico do solo, 1985–2025. Esta primeira
-          versão usa uma amostra de 1 tile por UF para diagnosticar degraus do produto de
+          versão usa a amostra de 25% do Brasil (769 tiles) para diagnosticar degraus do produto de
           COS, localizar mudanças abruptas e abrir a série completa de um pixel.
         </p>
         <div class="badges">
           <span class="badge">1985–2025 · série completa</span>
-          <span class="badge">1 tile por UF</span>
+          <span class="badge" id="pxBadgeMode">amostra de 25% do país</span>
           <span class="badge" id="pxBadgeTiles">—</span>
           <span class="badge" id="pxBadgeRows">—</span>
         </div>
@@ -292,7 +292,7 @@
 
     <section class="kpis k4">
       <div class="kpi"><div class="l">Pixels na amostra</div><div class="v" id="pxKPixels">—</div><div class="s">linhas processadas</div></div>
-      <div class="kpi"><div class="l">Tiles amostrados</div><div class="v" id="pxKTiles">—</div><div class="s">1 por UF</div></div>
+      <div class="kpi"><div class="l">Tiles amostrados</div><div class="v" id="pxKTiles">—</div><div class="s" id="pxKTilesSub">1 por UF</div></div>
       <div class="kpi"><div class="l">Eventos no ranking</div><div class="v" id="pxKEvents">—</div><div class="s">top-k de |ΔCOS|</div></div>
       <div class="kpi"><div class="l">Séries amostradas</div><div class="v" id="pxKSamples">—</div><div class="s">série completa</div></div>
     </section>
@@ -384,7 +384,7 @@
 
         <section class="card span2">
           <div class="card-head"><div><h2>Como ler</h2></div></div>
-          <div class="px-note">Os valores são descritivos e vêm de uma amostra de 1 tile por UF. O estudo de evento completo, com controle por classe de origem e tempo calendário, entra quando a passada nacional estiver pronta. Use esta guia para levantar hipóteses, não para afirmar efeito causal.</div>
+          <div class="px-note">Os valores são descritivos e vêm da amostra de 25% do Brasil (769 tiles). O estudo de evento completo, com controle por classe de origem e tempo calendário, ainda não está implementado. Use esta guia para levantar hipóteses, não para afirmar efeito causal.</div>
         </section>
       </div>
     </div>

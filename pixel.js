@@ -277,8 +277,9 @@
       rows.forEach((row) => {
         const xi = xIndex.get(Number(row[0]));
         if (xi == null) return;
-        const v = metricValue(row);
-        if (v == null || !isFinite(v)) return;
+        const raw = metricValue(row);
+        if (raw == null || !isFinite(raw)) return;
+        const v = state.round ? Math.round(raw) : raw;
         cells.push({ xi, yi: yIndex.get(sigla), v, row, sigla });
         vals.push(v);
       });
@@ -367,8 +368,8 @@
       return;
     }
     const years = rows.map((r) => r[0]);
-    const rates = rows.map((r) => r[rateIdx()]);
-    const meds = rows.map((r) => r[3]);
+    const rates = rows.map((r) => (state.round ? Math.round(r[rateIdx()]) : r[rateIdx()]));
+    const meds = rows.map((r) => (state.round ? Math.round(r[3]) : r[3]));
     const nAvg = rows.reduce((a, r) => a + r[1], 0) / rows.length;
     const mark2014 = years.includes(2014) ? [{ xAxis: 2014 }] : [];
     ch.setOption(
@@ -473,7 +474,7 @@
     }
     const allSeries = code === "all" ? null : aggregateClassSeries(state.uf, "all");
     const color = sel ? sel.cor : c.accent;
-    const data = series.map((r) => r[1]);
+    const data = series.map((r) => (r[1] == null ? null : state.round ? Math.round(r[1]) : r[1]));
     const opt = Object.assign(base(c), {
       tooltip: Object.assign(base(c).tooltip, {
         trigger: "axis",
@@ -502,7 +503,7 @@
       opt.series.push({
         name: "Todas as classes",
         type: "line",
-        data: allSeries.map((r) => r[1]),
+        data: allSeries.map((r) => (r[1] == null ? null : state.round ? Math.round(r[1]) : r[1])),
         showSymbol: false,
         connectNulls: false,
         lineStyle: { width: 1.4, type: "dashed", color: c.muted },
@@ -614,7 +615,7 @@
       return;
     }
     const labels = rows.map((r) => r[3] + " → " + r[4]);
-    const vals = rows.map((r) => r[8]);
+    const vals = rows.map((r) => (state.round ? Math.round(r[8]) : r[8]));
     const ns = rows.map((r) => r[5]);
     ch.setOption(
       Object.assign(base(c), {
@@ -755,14 +756,17 @@
     }
     const series = samples.map((s) => ({
       type: "line",
-      data: s.cos.map((v) => (v > 0 ? v : null)),
+      data: s.cos.map((v) => (v > 0 ? state.round ? Math.round(v) : v : null)),
       showSymbol: false,
       connectNulls: false,
       silent: true,
       lineStyle: { width: 1, opacity: 0.18, color: c.text2 },
       itemStyle: { color: c.text2 },
     }));
-    const med = anos.map((_, yi) => median(samples.map((s) => s.cos[yi])));
+    const med = anos.map((_, yi) => {
+      const m = median(samples.map((s) => s.cos[yi]));
+      return state.round && m != null ? Math.round(m) : m;
+    });
     series.push({
       name: "Mediana",
       type: "line",
@@ -1372,7 +1376,7 @@
     const carbonColor = cssVar("--cos-chart") || "#993404";
     const ch = prep("pxInspectorChart");
     if (!ch) return;
-    const data = anos.map((year, i) => (e.cos[i] > 0 ? e.cos[i] : null));
+    const data = anos.map((year, i) => (e.cos[i] > 0 ? state.round ? Math.round(e.cos[i]) : e.cos[i] : null));
     ch.setOption(
       Object.assign(base(c), {
         tooltip: Object.assign(base(c).tooltip, {
@@ -1539,6 +1543,11 @@
     $("#pxKSamples").textContent = fmt0(samples);
     $("#pxBadgeTiles").textContent = tiles + " tiles · " + (P.meta.tiles_por_uf || 1) + " por UF";
     $("#pxBadgeRows").textContent = fmt1(pct) + "% do país";
+    const frac = Number(P.meta.tiles_fraction) || 0;
+    const mode = $("#pxBadgeMode");
+    if (mode) mode.textContent = frac ? "amostra ~" + fmt1(pct) + "% do país" : "1 tile por UF";
+    const ksub = $("#pxKTilesSub");
+    if (ksub) ksub.textContent = frac ? fmt1(pct) + "% do país" : "1 por UF";
     $("#pxSampleInfo").innerHTML =
       "<b>" + fmt0(tiles) + "</b> tiles, <b>" + compact(rows) + "</b> pixels (" +
       fmt1(pct) + "% dos 9,78 bi).<br>" +

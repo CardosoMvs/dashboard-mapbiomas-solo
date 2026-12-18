@@ -378,13 +378,16 @@
       areaStyle: { opacity: 0.84 },
       emphasis: { focus: "series" },
       itemStyle: { color: USOS[i].cor },
-      data: ANOS.map((_, y) => +areaHa(agg, y, i).toFixed(2)),
+      data: ANOS.map((_, y) => {
+        const v = areaHa(agg, y, i);
+        return rnd ? Math.round(v) : +v.toFixed(2);
+      }),
     }));
     ch.setOption(
       Object.assign(baseColors(), {
         tooltip: Object.assign(baseColors().tooltip, {
           trigger: "axis",
-          valueFormatter: (v) => fmt0(v) + " ha",
+          valueFormatter: (v) => fmtVal(v, 2, rnd) + " ha",
         }),
         legend: {
           type: "scroll",
@@ -407,6 +410,7 @@
       noData("heatChart", "Sem estoque de COS válido neste recorte.");
       return;
     }
+    const rnd = S.round.heat;
     const data = [];
     let max = 0;
     let min = Infinity;
@@ -414,7 +418,7 @@
       ANOS.forEach((_, y) => {
         const v = meanC(agg, y, i);
         if (v != null && isFinite(v)) {
-          data.push([y, ri, +v.toFixed(1)]);
+          data.push([y, ri, rnd ? Math.round(v) : +v.toFixed(1)]);
           if (v > max) max = v;
           if (v < min) min = v;
         }
@@ -423,7 +427,6 @@
     if (!isFinite(min)) min = 0;
     min = Math.max(0, Math.floor(min));
     max = Math.max(min + 1, Math.ceil(max));
-    const rnd = S.round.heat;
     const hmin = $("#heatMin");
     const hmax = $("#heatMax");
     if (hmin) hmin.textContent = fmtVal(min, 1, rnd);
@@ -494,7 +497,7 @@
       itemStyle: { color: USOS[i].cor },
       data: ANOS.map((_, y) => {
         const v = meanC(agg, y, i);
-        return v == null ? null : +v.toFixed(2);
+        return v == null ? null : rnd ? Math.round(v) : +v.toFixed(2);
       }),
     }));
     ch.setOption(
@@ -579,14 +582,14 @@
     );
     const data = pts.map((p) => ({
       name: USOS[p.i].nome,
-      value: [+p.a.toFixed(2), +p.c.toFixed(1)],
+      value: rnd ? [Math.round(p.a), Math.round(p.c)] : [+p.a.toFixed(2), +p.c.toFixed(1)],
       stock: p.stock,
       itemStyle: { color: USOS[p.i].cor },
       label: { show: top.has(p.i) },
     }));
     const tData = tPts.map((p) => ({
       name: USOS[p.i].nome,
-      value: [+p.a.toFixed(2), +p.c.toFixed(1)],
+      value: rnd ? [Math.round(p.a), Math.round(p.c)] : [+p.a.toFixed(2), +p.c.toFixed(1)],
       n: p.n,
       zeros: p.zeros,
       itemStyle: { color: "rgba(0,0,0,0)", borderColor: USOS[p.i].cor, borderWidth: 2 },
@@ -612,7 +615,7 @@
             if (p.seriesIndex === 1) {
               return (
                 "<b>" + esc(p.name) + "</b><br>" +
-                "Área" + (todos ? " média anual" : "") + ": <b>" + fmt0(p.value[0]) + " ha</b><br>" +
+                "Área" + (todos ? " média anual" : "") + ": <b>" + fmtVal(p.value[0], 2, rnd) + " ha</b><br>" +
                 "COS médio (treinamento): <b>" + fmtVal(p.value[1], 1, rnd) + " t/ha</b><br>" +
                 "n = <b>" + fmt0(p.data.n) + "</b> pontos" +
                 (p.data.zeros ? " (" + fmt0(p.data.zeros) + " com COS 0 ignorados)" : "") +
@@ -623,7 +626,7 @@
             }
             return (
               "<b>" + esc(p.name) + "</b><br>" +
-              "Área" + (todos ? " média anual" : "") + ": <b>" + fmt0(p.value[0]) + " ha</b><br>" +
+              "Área" + (todos ? " média anual" : "") + ": <b>" + fmtVal(p.value[0], 2, rnd) + " ha</b><br>" +
               "COS médio (mapa, " + (todos ? "média 1985–2025" : S.ano) + "): <b>" +
               fmtVal(p.value[1], 1, rnd) + " t/ha</b><br>" +
               (todos ? "Estoque médio anual" : "Estoque de COS") + ": <b>" +
@@ -686,7 +689,7 @@
     const ch = prep("sankeyChart");
     const [a, b] = S.intervalo.split("-");
     const labels = top.map((x) => USOS[x.f].nome + " → " + USOS[x.t].nome);
-    const vals = top.map((x) => +x.n.toFixed(1));
+    const vals = top.map((x) => (rnd ? Math.round(x.n) : +x.n.toFixed(1)));
     $("#sankeySub").textContent =
       "20 maiores fluxos de pixels entre classes no intervalo " + a + " → " + b +
       " (origem → destino; área em ha).";
@@ -699,7 +702,7 @@
             const x = top[ps[0].dataIndex];
             return (
               "<b>" + esc(USOS[x.f].nome) + " → " + esc(USOS[x.t].nome) + "</b><br>" +
-              "Área convertida: <b>" + fmt0(vals[ps[0].dataIndex]) + " ha</b>"
+              "Área convertida: <b>" + fmtVal(vals[ps[0].dataIndex], 1, rnd) + " ha</b>"
             );
           },
         }),
@@ -739,7 +742,7 @@
               position: "right",
               color: c.text2,
               fontSize: 10,
-              formatter: (p) => fmt0(p.value) + " ha",
+              formatter: (p) => fmtVal(p.value, 1, rnd) + " ha",
             },
           },
         ],
@@ -779,9 +782,9 @@
             const r = rows[ps[0].dataIndex];
             return (
               "<b>" + esc(USOS[i].nome) + "</b><br>" +
-              "Ganho bruto: <b>" + fmt0(r.g) + " ha</b><br>" +
-              "Perda bruta: <b>" + fmt0(r.l) + " ha</b><br>" +
-              "Líquido: <b>" + (r.net >= 0 ? "+" : "") + fmt0(r.net) + " ha</b>"
+              "Ganho bruto: <b>" + fmtVal(r.g, 2, rnd) + " ha</b><br>" +
+              "Perda bruta: <b>" + fmtVal(r.l, 2, rnd) + " ha</b><br>" +
+              "Líquido: <b>" + (r.net >= 0 ? "+" : "") + fmtVal(r.net, 2, rnd) + " ha</b>"
             );
           },
         }),
@@ -813,14 +816,14 @@
             type: "bar",
             stack: "fluxo",
             itemStyle: { color: "#238b45" },
-            data: rows.map((r) => +r.g.toFixed(2)),
+            data: rows.map((r) => (rnd ? Math.round(r.g) : +r.g.toFixed(2))),
           },
           {
             name: "Perda bruta",
             type: "bar",
             stack: "fluxo",
             itemStyle: { color: "#d03535" },
-            data: rows.map((r) => -+r.l.toFixed(2)),
+            data: rows.map((r) => (rnd ? -Math.round(r.l) : -+r.l.toFixed(2))),
           },
         ],
       }),
