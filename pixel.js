@@ -7,6 +7,11 @@
   const root = document.documentElement;
   const P = window.PIXEL_DATA;
   const D = window.DASH_DATA;
+  // Link base do visualizador GEE (scriptPath salvo ou App publicado).
+  // Ex.: https://code.earthengine.google.com/?scriptPath=users/SEU_USUARIO/SEU_REPO:ponto_c4b
+  // Deixe vazio para ocultar o botão.
+  const GEE_BASE_URL = window.GEE_BASE_URL ||
+    "https://code.earthengine.google.com/?scriptPath=users/cardosomvs/dashboard-mapbiomas-solo:link";
 
   const charts = {};
   const state = {
@@ -20,6 +25,8 @@
     heatDim: "uf",
     use: "todos",
     periodo: "1985-2025",
+    eventLimit: 100,
+    eventYear: null,
     event: null,
     mbTheme: "coverage",
     mbYear: 2025,
@@ -1029,23 +1036,27 @@
 
   /* ------------------------------ eventos ------------------------------ */
   let lastFilteredEvents = [];
-  function filteredEvents() {
+  function filteredEvents(ignoreYear = false) {
     return (P.eventos || [])
       .filter((e) => state.uf === "BR" || e.uf === state.uf)
       .filter((e) => Math.abs(e.delta) >= state.limiar)
       .filter((e) =>
         state.use === "todos" ? true : state.use === "com" ? e.mudou_uso : !e.mudou_uso
       )
+      .filter((e) => ignoreYear || state.eventYear == null || e.ano === state.eventYear)
       .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
   }
   function renderEventsBar() {
     const c = colors();
     const ch = prep("pxEventsBar");
     if (!ch) return;
-    const evs = filteredEvents();
-    lastFilteredEvents = evs;
+    // As barras continuam mostrando todos os anos; o ano clicado só filtra
+    // a tabela abaixo e fica destacado no gráfico.
+    const evs = filteredEvents(true);
     if (!evs.length) {
       empty("pxEventsBar", "Nenhum evento com os filtros atuais.");
+      const note = $("#pxEventsBarNote");
+      if (note) note.textContent = "Nenhum evento com os filtros atuais.";
       return;
     }
     const years = anos.slice(1);
@@ -1058,6 +1069,14 @@
       if (e.mudou_uso) com[i]++;
       else sem[i]++;
     });
+    const mark = state.eventYear == null
+      ? []
+      : [{ xAxis: state.eventYear }];
+    const selIdx = state.eventYear == null ? -1 : yi.get(state.eventYear);
+    const dimData = (arr) =>
+      arr.map((v, i) =>
+        i === selIdx ? v : { value: v, itemStyle: { opacity: 0.35 } }
+      );
     ch.setOption(
       Object.assign(base(c), {
         tooltip: Object.assign(base(c).tooltip, { trigger: "axis", axisPointer: { type: "shadow" } }),
@@ -1066,27 +1085,63 @@
         xAxis: Object.assign({ type: "category", data: years }, axis(c)),
         yAxis: Object.assign({ type: "value", name: "eventos", nameTextStyle: { color: c.text2 } }, axis(c)),
         series: [
-          { name: "Com mudança de uso", type: "bar", stack: "ev", data: com, itemStyle: { color: "#cc4c02" }, barMaxWidth: 15 },
-          { name: "Sem mudança de uso", type: "bar", stack: "ev", data: sem, itemStyle: { color: "#2166ac" }, barMaxWidth: 15 },
+          {
+            name: "Com mudança de uso",
+            type: "bar",
+            stack: "ev",
+            data: dimData(com),
+            itemStyle: { color: "#cc4c02" },
+            barMaxWidth: 15,
+            markLine: {
+              symbol: "none",
+              silent: true,
+              lineStyle: { color: c.text2, type: "dashed" },
+              label: { color: c.text2, formatter: state.eventYear == null ? "" : String(state.eventYear) },
+              data: mark,
+            },
+          },
+          { name: "Sem mudança de uso", type: "bar", stack: "ev", data: dimData(sem), itemStyle: { color: "#2166ac" }, barMaxWidth: 15 },
         ],
       }),
       true
     );
+    ch.off("click");
+    ch.on("click", (p) => {
+      const y = years[p.dataIndex];
+      if (y == null) return;
+      state.eventYear = state.eventYear === Number(y) ? null : Number(y);
+      state.eventLimit = 100;
+      renderEventsBar();
+      renderEventsTable();
+    });
+    const note = $("#pxEventsBarNote");
+    if (note) {
+      note.innerHTML = state.eventYear == null
+        ? "Clique num ano para filtrar a tabela; clique de novo para limpar. Ranking ilustrativo: o top-k por UF privilegia os maiores |ΔCOS|, não uma amostra aleatória."
+        : "Ano selecionado: <b>" + state.eventYear + "</b>. Clique no mesmo ano para voltar a todos. Ranking ilustrativo: o top-k por UF privilegia os maiores |ΔCOS|, não uma amostra aleatória.";
+    }
   }
   function renderEventsTable() {
     const table = $("#pxEventsTable");
     if (!table) return;
-    const evs = lastFilteredEvents.length ? lastFilteredEvents : filteredEvents();
+    const evs = filteredEvents();
     lastFilteredEvents = evs;
+    const count = $("#pxEventsCount");
+    const more = $("#pxEventsMore");
+    const all = $("#pxEventsAll");
     if (!evs.length) {
       table.innerHTML = '<tbody><tr><td class="muted">Nenhum evento com os filtros atuais.</td></tr></tbody>';
+      if (count) count.textContent = "0 eventos com os filtros atuais.";
+      if (more) more.hidden = true;
+      if (all) all.hidden = true;
       return;
     }
+    const shown = Math.min(evs.length, Math.max(1, state.eventLimit));
     const head =
       "<thead><tr><th>UF</th><th>Município</th><th>Ano</th><th>Transição</th>" +
       "<th class='num'>ΔCOS</th><th>Uso</th></tr></thead>";
     const body = evs
-      .slice(0, 40)
+      .slice(0, shown)
       .map(
         (e, i) =>
           "<tr data-index='" + i + "'>" +
@@ -1099,6 +1154,13 @@
       )
       .join("");
     table.innerHTML = head + "<tbody>" + body + "</tbody>";
+    if (count) {
+      count.textContent =
+        "Mostrando " + fmt0(shown) + " de " + fmt0(evs.length) +
+        " eventos dos filtros atuais.";
+    }
+    if (more) more.hidden = shown >= evs.length;
+    if (all) all.hidden = shown >= evs.length;
   }
   function openEvent(e) {
     if (!e) return;
@@ -1539,6 +1601,30 @@
       ",0a,1200d,35y,0h,0t,0r";
   }
 
+  function geePointUrl(lat, lon) {
+    if (!GEE_BASE_URL) return null;
+    const base = GEE_BASE_URL.split("#")[0];
+    const ano = state.mbYear || 2025;
+    return base + "#lon=" + Number(lon).toFixed(6) +
+      ";lat=" + Number(lat).toFixed(6) +
+      ";zoom=15;ano=" + ano;
+  }
+
+  function updateGeeLink() {
+    const link = $("#pxGeeLink");
+    if (!link) return;
+    const src = currentSource();
+    const href = src && src.lon != null && src.lat != null
+      ? geePointUrl(src.lat, src.lon)
+      : null;
+    if (!href) {
+      link.hidden = true;
+      return;
+    }
+    link.hidden = false;
+    link.href = href;
+  }
+
   function updateEarthLink() {
     const link = $("#pxEarthLink");
     if (!link) return;
@@ -1549,6 +1635,7 @@
     }
     link.hidden = false;
     link.href = googleEarthUrl(src.lat, src.lon);
+    updateGeeLink();
   }
 
   async function updateMapBiomas() {
@@ -2113,6 +2200,8 @@
     if (ufSel)
       ufSel.addEventListener("change", (e) => {
         state.uf = e.target.value;
+        state.eventLimit = 100;
+        state.eventYear = null;
         syncDiagFilters();
         if (state.tab === "pixels") showGuide(state.guide);
       });
@@ -2143,6 +2232,8 @@
     if (lim)
       lim.addEventListener("change", (e) => {
         state.limiar = Number(e.target.value);
+        state.eventLimit = 100;
+        state.eventYear = null;
         if (state.guide === "eventos") {
           renderEventsBar();
           renderEventsTable();
@@ -2175,6 +2266,8 @@
     if (use)
       use.addEventListener("change", (e) => {
         state.use = e.target.value;
+        state.eventLimit = 100;
+        state.eventYear = null;
         if (state.guide === "eventos") {
           renderEventsBar();
           renderEventsTable();
@@ -2193,6 +2286,18 @@
         if (!tr) return;
         const item = lastFilteredEvents[Number(tr.dataset.index)];
         if (item) openEvent(item);
+      });
+    const evMore = $("#pxEventsMore");
+    if (evMore)
+      evMore.addEventListener("click", () => {
+        state.eventLimit += 200;
+        renderEventsTable();
+      });
+    const evAll = $("#pxEventsAll");
+    if (evAll)
+      evAll.addEventListener("click", () => {
+        state.eventLimit = Math.max(1, lastFilteredEvents.length || filteredEvents().length);
+        renderEventsTable();
       });
 
     const round = $("#pxRound");

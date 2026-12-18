@@ -408,7 +408,7 @@
             </select>
           </div>
           <div class="chart medium" id="pxEventsBar"></div>
-          <div class="px-note">Ranking ilustrativo: o top-k por UF privilegia os maiores |ΔCOS|, não uma amostra aleatória.</div>
+          <div class="px-note" id="pxEventsBarNote">Clique num ano para filtrar a tabela; clique de novo para limpar. Ranking ilustrativo: o top-k por UF privilegia os maiores |ΔCOS|, não uma amostra aleatória.</div>
         </section>
 
         <section class="card">
@@ -417,6 +417,13 @@
           </div>
           <div class="table-wrap" style="max-height:520px">
             <table class="px-table" id="pxEventsTable"></table>
+          </div>
+          <div class="px-picker-foot" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+            <span class="px-note" id="pxEventsCount" style="margin:0"></span>
+            <span style="display:inline-flex;gap:8px">
+              <button id="pxEventsMore" class="px-btn" type="button">Mostrar mais 200</button>
+              <button id="pxEventsAll" class="px-btn" type="button">Mostrar todos</button>
+            </span>
           </div>
         </section>
       </div>
@@ -521,6 +528,8 @@
             <div class="px-inspector-tools">
               <a id="pxEarthLink" class="px-badge" target="_blank" rel="noopener"
                  title="Abrir este ponto no Google Earth; use as imagens históricas para trocar o ano">Abrir no Google Earth</a>
+              <a id="pxGeeLink" class="px-badge" target="_blank" rel="noopener" hidden
+                 title="Abrir este ponto no Earth Engine com as covariáveis C4b">Abrir no GEE</a>
             </div>
           </div>
           <div class="px-map-tools">
