@@ -11,7 +11,7 @@
   const charts = {};
   const state = {
     tab: "overview",
-    guide: "diagnostico",
+    guide: "inspetor",
     uf: "BR",
     classe: "15",
     limiar: 5,
@@ -1362,6 +1362,7 @@
     }
     const e = state.event;
     const c = colors();
+    const carbonColor = cssVar("--cos-ink") || "#993404";
     const ch = prep("pxInspectorChart");
     if (!ch) return;
     const data = anos.map((year, i) => (e.cos[i] > 0 ? e.cos[i] : null));
@@ -1391,9 +1392,9 @@
             showSymbol: true,
             symbolSize: 3,
             connectNulls: false,
-            lineStyle: { width: 2, color: c.accent },
-            itemStyle: { color: c.accent },
-            areaStyle: { opacity: 0.08, color: c.accent },
+            lineStyle: { width: 2, color: carbonColor },
+            itemStyle: { color: carbonColor },
+            areaStyle: { opacity: 0.1, color: carbonColor },
             markLine: {
               symbol: "none",
               lineStyle: { color: c.text2, type: "dashed" },

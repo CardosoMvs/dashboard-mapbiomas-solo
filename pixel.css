@@ -13,9 +13,12 @@ body.pixels .nav-link,body.pixels .nav-sep{display:none!important}
 body.pixels #expandBtn{display:none!important}
 
 .pixel-app{grid-template-columns:286px minmax(0,1fr)}
-.pixel-hero{padding:2px 2px 0}
+.pixel-hero{padding:22px 26px 20px}
 .pixel-hero h1{font-size:clamp(26px,3.1vw,38px)}
-.pixel-hero .lede{font-size:16px;max-width:980px}
+.pixel-hero .lede{font-size:16px;max-width:980px;margin-top:14px}
+.pixel-hero .badges{margin-top:14px}
+@media (max-width:900px){.pixel-hero{padding:20px 18px 18px}}
+@media (max-width:520px){.pixel-hero{padding:18px 15px 16px}}
 .pixel-app .kpis.k4{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media (max-width:1200px){.pixel-app .kpis.k4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:520px){.pixel-app .kpis.k4{grid-template-columns:1fr}}
