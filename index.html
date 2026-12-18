@@ -222,28 +222,15 @@
     <div class="card" id="pxFilterCard">
       <div class="side-title">Filtros da análise</div>
       <div class="field" id="pxFieldUf">
-        <label for="pxUf">UF</label>
+        <label for="pxUf" id="pxUfLabel">UF</label>
         <select id="pxUf"></select>
       </div>
-      <div class="field" id="pxFieldClasse">
-        <label for="pxClasse">Classe para a série de COS</label>
-        <select id="pxClasse"></select>
-      </div>
       <div class="field" id="pxFieldLimiar">
-        <label for="pxLimiar">Limiar de |ΔCOS|</label>
+        <label for="pxLimiar">Limiar de |ΔCOS| (eventos)</label>
         <select id="pxLimiar">
           <option value="3">3 t/ha</option>
           <option value="5" selected>5 t/ha</option>
           <option value="10">10 t/ha</option>
-        </select>
-      </div>
-      <div class="field" id="pxFieldMetric">
-        <label for="pxMetric">Métrica do heatmap</label>
-        <select id="pxMetric">
-          <option value="rate" selected>Taxa de eventos</option>
-          <option value="med">Mediana do Δ</option>
-          <option value="p90">p90 do Δ</option>
-          <option value="mean">Média do Δ</option>
         </select>
       </div>
       <div class="hint">Amostra de 25% do Brasil (769 tiles). Serve para diagnóstico e para calibrar a passada nacional; não é o censo dos 9,78 bi de pixels.</div>
@@ -268,7 +255,7 @@
     <div class="card">
       <div class="side-title">Exibição</div>
       <label class="px-check"><input type="checkbox" id="pxRound"> Arredondar valores</label>
-      <div class="hint">Aplica a tooltips, rótulos e tabelas desta aba. Padrão: desligado.</div>
+      <div class="hint">Aplica a tooltips, rótulos e tabelas desta aba. Padrão: desligado. Taxas pequenas mantêm precisão significativa para não virar 0.</div>
     </div>
   </aside>
 
@@ -299,27 +286,60 @@
 
     <div class="guide" id="guideDiagnostico">
       <div class="grid">
-        <section class="card span2">
+        <section class="card span2 diag-intro">
           <div class="card-head">
-            <div><h2 id="pxHeatTitle">Diagnóstico do ΔCOS por UF e ano</h2><p>Pixels estáveis: mesma classe e COS válido nos dois anos. O heatmap mostra todas as UFs; o filtro de UF vale para as séries e a tabela.</p></div>
-            <span class="px-badge" id="pxHeatBadge">—</span>
+            <div>
+              <h2>O que esta guia responde</h2>
+              <p>Ela mede o comportamento do produto de COS, não pixels isolados. Um pico coletivo costuma indicar atualização de versão/processamento — não mudança ecológica.</p>
+            </div>
           </div>
-          <div class="chart tall" id="pxHeat"></div>
-          <div class="px-legend"><span class="ramp rate" id="pxHeatRamp"></span><span id="pxHeatLegend">taxa de eventos</span></div>
-          <div class="px-note" id="pxHeatNote"></div>
+          <div class="diag-steps">
+            <div><span class="diag-step">1</span><b>Onde e quando?</b>
+              <p>No heatmap, linhas = UF, classe ou bioma; colunas = anos. Células escuras concentram saltos.</p></div>
+            <div><span class="diag-step">2</span><b>Quem puxa o salto?</b>
+              <p>Escolha UF e Classe acima. Com Linhas = Classe, cada linha é uma classe; com Linhas = UF, cada linha é uma UF. O cruzamento UF×classe aparece quando disponível.</p></div>
+            <div><span class="diag-step">3</span><b>Ganho ou perda?</b>
+              <p>A taxa conta só ganhos (Δ ≥ limiar). Mediana e média assinadas mostram a direção típica; valores negativos = perda.</p></div>
+          </div>
+          <div class="diag-defs">
+            <span><b>Pixels estáveis</b> mesma classe em t−1 e t, com COS &gt; 0 nos dois anos.</span>
+            <span><b>ΔCOS</b> COS(t) − COS(t−1), em t/ha.</span>
+            <span><b>Taxa de ganho</b> % desses pixels com Δ ≥ limiar (aumento de estoque).</span>
+            <span><b>Limiar de ganho</b> vale para o heatmap, a série anual e a tabela.</span>
+          </div>
+        </section>
+
+        <section class="card span2 diag-filters">
+          <div class="diag-filter-row">
+            <label>UF
+              <select id="pxDiagUf"></select>
+            </label>
+            <label>Classe
+              <select id="pxClasse"></select>
+            </label>
+            <span class="px-badge" id="pxDiagScope">—</span>
+          </div>
+          <div class="hint">A UF e a classe atualizam o heatmap, a série anual, a tabela e a série de contexto — quando o cruzamento existe. Clique numa linha do heatmap para selecionar UF ou classe.</div>
         </section>
 
         <section class="card">
           <div class="card-head">
-            <div><h2>COS médio por classe e ano</h2><p>Média ponderada por pixels com COS válido; dados agregados oficiais, não a amostra.</p></div>
+            <div>
+              <h2>Nível médio de COS: classe, natural e antrópico</h2>
+              <p>Contexto: média oficial dos municípios, não o diagnóstico pixel a pixel.</p>
+            </div>
+            <span class="px-badge" id="pxClassLabel">—</span>
           </div>
           <div class="chart medium" id="pxClass"></div>
-          <div class="px-note" id="pxClassNote">Selecione uma classe na barra lateral.</div>
+          <div class="px-note" id="pxClassNote"></div>
         </section>
 
         <section class="card">
           <div class="card-head">
-            <div><h2>Eventos anuais</h2><p>Taxa de pixels estáveis com |ΔCOS| acima do limiar e mediana do Δ.</p></div>
+            <div>
+              <h2>Série anual — recorte selecionado</h2>
+              <p>Barras: taxa de ganho (Δ ≥ limiar). Linha: média do Δ (t/ha; pode ser negativa).</p>
+            </div>
           </div>
           <div class="chart medium" id="pxAnnual"></div>
           <div class="px-note" id="pxAnnualNote"></div>
@@ -327,7 +347,47 @@
 
         <section class="card span2">
           <div class="card-head">
-            <div><h2>Anos com maior taxa de eventos</h2><p>Ordenado pela taxa de pixels estáveis acima do limiar.</p></div>
+            <div>
+              <h2 id="pxHeatTitle">Quando e onde o COS salta</h2>
+              <p id="pxHeatSub">Cada linha é uma UF; todas as classes juntas.</p>
+            </div>
+            <div class="px-heat-controls">
+              <label>Linhas
+                <select id="pxHeatDim">
+                  <option value="uf">UF</option>
+                  <option value="classe">Classe</option>
+                  <option value="bioma">Bioma</option>
+                </select>
+              </label>
+              <label>Métrica
+                <select id="pxMetric">
+                  <option value="rate" selected>Taxa de ganho</option>
+                  <option value="med">Mediana do Δ</option>
+                  <option value="p90">p90 do Δ</option>
+                  <option value="mean">Média do Δ</option>
+                </select>
+              </label>
+              <label>Limiar de ganho
+                <select id="pxDiagLimiar">
+                  <option value="3">3 t/ha</option>
+                  <option value="5" selected>5 t/ha</option>
+                  <option value="10">10 t/ha</option>
+                </select>
+              </label>
+            </div>
+            <span class="px-badge" id="pxHeatBadge">—</span>
+          </div>
+          <div class="chart tall" id="pxHeat"></div>
+          <div class="px-legend"><span>menor</span><span class="ramp rate" id="pxHeatRamp"></span><span>maior</span><span id="pxHeatLegend">Taxa de ganho</span></div>
+          <div class="px-note" id="pxHeatNote"></div>
+        </section>
+
+        <section class="card span2">
+          <div class="card-head">
+            <div>
+              <h2>Anos com maior taxa de ganho</h2>
+              <p id="pxYearsSub">Resumo do recorte selecionado. A taxa conta apenas Δ ≥ limiar; perdas não entram nela.</p>
+            </div>
           </div>
           <div class="table-wrap" style="max-height:320px">
             <table class="px-table" id="pxYearsTable"></table>
