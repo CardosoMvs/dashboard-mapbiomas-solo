@@ -1146,6 +1146,8 @@
     const expand = $("#expandBtn");
     if (expand) {
       expand.addEventListener("click", () => {
+        // Na aba de pixels, o expandir é tratado por pixel.js.
+        if (document.body.classList.contains("pixels")) return;
         const q = new URLSearchParams({
           painel: "1",
           nivel: S.nivel,

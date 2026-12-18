@@ -19,14 +19,9 @@
     <div class="brand">
       <img class="brand-logo brand-logo-junto" src="icones/icon0junto.png" alt="Laboratório de Pedometria e UTFPR">
     </div>
-    <div class="nav">
+    <div class="nav" aria-label="Abas">
       <button class="tab-btn active" data-tab="overview" role="tab" aria-selected="true">Visão geral</button>
       <button class="tab-btn" data-tab="pixels" role="tab" aria-selected="false">Análise por pixel</button>
-      <span class="nav-sep"></span>
-      <a href="#composicao" class="nav-link">Composição</a>
-      <a href="#carbono" class="nav-link">Estoque de COS</a>
-      <a href="#conversoes" class="nav-link">Conversões</a>
-      <a href="#tabela" class="nav-link">Tabela</a>
     </div>
     <span class="badge" id="covBadge">—</span>
     <button class="theme-btn" id="expandBtn" title="Abrir os gráficos em uma nova guia">⤢</button>
@@ -268,6 +263,12 @@
     <div class="card">
       <div class="side-title">Amostra</div>
       <div class="note" id="pxSampleInfo">—</div>
+    </div>
+
+    <div class="card">
+      <div class="side-title">Exibição</div>
+      <label class="px-check"><input type="checkbox" id="pxRound"> Arredondar valores</label>
+      <div class="hint">Aplica a tooltips, rótulos e tabelas desta aba. Padrão: desligado.</div>
     </div>
   </aside>
 

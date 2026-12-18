@@ -26,6 +26,7 @@
     mbClip: true,
     pointsMode: "events",
     pickerLimit: 40,
+    round: false,
   };
 
   let pxMap = null;
@@ -36,11 +37,11 @@
   const nf1 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
   const nf2 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
   const fmt0 = (v) => (v == null || !isFinite(v) ? "—" : nf0.format(v));
-  const fmt1 = (v) => (v == null || !isFinite(v) ? "—" : nf1.format(v));
-  const fmt2 = (v) => (v == null || !isFinite(v) ? "—" : nf2.format(v));
+  const fmt1 = (v) => (v == null || !isFinite(v) ? "—" : state.round ? nf0.format(v) : nf1.format(v));
+  const fmt2 = (v) => (v == null || !isFinite(v) ? "—" : state.round ? nf0.format(v) : nf2.format(v));
   const fmtPct = (v) => (v == null || !isFinite(v) ? "—" : fmt2(v) + "%");
   const fmtSigned = (v, dec = 0) =>
-    v == null || !isFinite(v) ? "—" : (v > 0 ? "+" : "") + (dec === 0 ? fmt0(v) : fmt1(v));
+    v == null || !isFinite(v) ? "—" : (v > 0 ? "+" : "") + (state.round || dec === 0 ? fmt0(v) : fmt1(v));
   const esc = (s) =>
     String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -84,6 +85,12 @@
       axisLabel: { color: c.text2 },
       splitLine: { lineStyle: { color: c.grid } },
     };
+  }
+
+  function axisRounded(c) {
+    const a = axis(c);
+    if (state.round) a.axisLabel = Object.assign({}, a.axisLabel, { formatter: (v) => fmt0(v) });
+    return a;
   }
   function chart(id) {
     if (!charts[id]) {
@@ -384,11 +391,11 @@
         yAxis: [
           Object.assign(
             { type: "value", name: "% pixels", nameTextStyle: { color: c.text2 }, nameGap: 10 },
-            axis(c)
+            axisRounded(c)
           ),
           Object.assign(
             { type: "value", name: "Δ t/ha", nameTextStyle: { color: c.text2 }, nameGap: 10 },
-            axis(c)
+            axisRounded(c)
           ),
         ],
         series: [
@@ -477,7 +484,7 @@
       xAxis: Object.assign({ type: "category", data: anos, boundaryGap: false }, axis(c)),
       yAxis: Object.assign(
         { type: "value", name: "t/ha", nameGap: 12, nameTextStyle: { color: c.text2 } },
-        axis(c)
+        axisRounded(c)
       ),
       series: [
         {
@@ -626,7 +633,7 @@
           },
         }),
         grid: { left: 250, right: 40, top: 12, bottom: 38 },
-        xAxis: Object.assign({ type: "value", name: "ΔCOS (t/ha)", nameTextStyle: { color: c.text2 } }, axis(c)),
+        xAxis: Object.assign({ type: "value", name: "ΔCOS (t/ha)", nameTextStyle: { color: c.text2 } }, axisRounded(c)),
         yAxis: Object.assign(
           { type: "category", inverse: true, data: labels },
           axis(c),
@@ -638,7 +645,7 @@
             data: vals.map((v, i) => ({
               value: v,
               n: ns[i],
-              itemStyle: { color: v >= 0 ? "#cc4c02" : "#2166ac" },
+              itemStyle: { color: v >= 0 ? "#d03535" : "#2166ac" },
             })),
             barMaxWidth: 15,
             label: {
@@ -784,7 +791,7 @@
         xAxis: Object.assign({ type: "category", data: anos, boundaryGap: false }, axis(c)),
         yAxis: Object.assign(
           { type: "value", name: "COS (t/ha)", nameGap: 12, scale: true, nameTextStyle: { color: c.text2 } },
-          axis(c)
+          axisRounded(c)
         ),
         series,
       }),
@@ -1383,7 +1390,7 @@
         xAxis: Object.assign({ type: "category", data: anos, boundaryGap: false }, axis(c)),
         yAxis: Object.assign(
           { type: "value", name: "COS (t/ha)", nameGap: 12, scale: true, nameTextStyle: { color: c.text2 } },
-          axis(c)
+          axisRounded(c)
         ),
         series: [
           {
@@ -1555,7 +1562,6 @@
     updateSampleInfo();
 
     $$(".tab-btn").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
-    $$(".nav-link").forEach((a) => a.addEventListener("click", () => switchTab("overview")));
     $$(".guide-list button").forEach((b) => b.addEventListener("click", () => showGuide(b.dataset.guide)));
 
     const ufSel = $("#pxUf");
@@ -1613,6 +1619,28 @@
         if (item) openEvent(item);
       });
 
+    const round = $("#pxRound");
+    if (round) {
+      round.checked = !!state.round;
+      round.addEventListener("change", (e) => {
+        state.round = e.target.checked;
+        updateSampleInfo();
+        renderGuide(state.guide);
+        renderPicker();
+        renderPoints();
+      });
+    }
+
+    const expandBtn = $("#expandBtn");
+    if (expandBtn)
+      expandBtn.addEventListener("click", (ev) => {
+        if (state.tab !== "pixels") return;
+        ev.preventDefault();
+        const q = new URLSearchParams({ aba: "pixels", guia: state.guide });
+        const base = location.href.split("#")[0].split("?")[0];
+        window.open(base + "?" + q.toString(), "_blank", "noopener");
+      });
+
     window.addEventListener("resize", resizeAll);
     new MutationObserver(() => {
       if (state.tab === "pixels") {
@@ -1621,7 +1649,13 @@
       }
     }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
-    if (location.hash === "#pixels") switchTab("pixels");
+    const urlParams = new URLSearchParams(location.search);
+    const requestedAba = urlParams.get("aba");
+    if (requestedAba === "pixels") {
+      const g = urlParams.get("guia");
+      if (g && GUIDE_ID[g]) state.guide = g;
+    }
+    if (requestedAba === "pixels" || location.hash === "#pixels") switchTab("pixels");
     else switchTab("overview");
   }
 
