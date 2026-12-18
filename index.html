@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="extra.css">
+<link rel="stylesheet" href="pixel.css">
 </head>
 <body>
 
@@ -19,10 +20,13 @@
       <img class="brand-logo brand-logo-junto" src="icones/icon0junto.png" alt="Laboratório de Pedometria e UTFPR">
     </div>
     <div class="nav">
-      <a href="#composicao">Composição</a>
-      <a href="#carbono">Estoque de COS</a>
-      <a href="#conversoes">Conversões</a>
-      <a href="#tabela">Tabela</a>
+      <button class="tab-btn active" data-tab="overview" role="tab" aria-selected="true">Visão geral</button>
+      <button class="tab-btn" data-tab="pixels" role="tab" aria-selected="false">Análise por pixel</button>
+      <span class="nav-sep"></span>
+      <a href="#composicao" class="nav-link">Composição</a>
+      <a href="#carbono" class="nav-link">Estoque de COS</a>
+      <a href="#conversoes" class="nav-link">Conversões</a>
+      <a href="#tabela" class="nav-link">Tabela</a>
     </div>
     <span class="badge" id="covBadge">—</span>
     <button class="theme-btn" id="expandBtn" title="Abrir os gráficos em uma nova guia">⤢</button>
@@ -30,7 +34,7 @@
   </div>
 </div>
 
-<div class="app">
+<div class="app" id="overviewApp">
   <aside class="sidebar">
     <div class="card">
       <div class="side-title">Recorte</div>
@@ -218,6 +222,208 @@
   </main>
 </div>
 
+<div class="app pixel-app" id="pixelApp" hidden>
+  <aside class="sidebar">
+    <div class="card">
+      <div class="side-title">Filtros da análise</div>
+      <div class="field">
+        <label for="pxUf">UF</label>
+        <select id="pxUf"></select>
+      </div>
+      <div class="field">
+        <label for="pxClasse">Classe para a série de COS</label>
+        <select id="pxClasse"></select>
+      </div>
+      <div class="field">
+        <label for="pxLimiar">Limiar de |ΔCOS|</label>
+        <select id="pxLimiar">
+          <option value="3">3 t/ha</option>
+          <option value="5" selected>5 t/ha</option>
+          <option value="10">10 t/ha</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="pxMetric">Métrica do heatmap</label>
+        <select id="pxMetric">
+          <option value="rate" selected>Taxa de eventos</option>
+          <option value="med">Mediana do Δ</option>
+          <option value="p90">p90 do Δ</option>
+          <option value="mean">Média do Δ</option>
+        </select>
+      </div>
+      <div class="hint">Amostra de 1 tile por UF. Serve para diagnóstico e para calibrar a passada nacional; não é o censo dos 9,78 bi de pixels.</div>
+    </div>
+
+    <div class="card">
+      <div class="side-title">Guias</div>
+      <div class="guide-list" id="guideList">
+        <button class="active" data-guide="diagnostico">Diagnóstico COS</button>
+        <button data-guide="eventos">Mudanças abruptas</button>
+        <button data-guide="carbono">Carbono × uso</button>
+        <button data-guide="trajetorias">Trajetórias</button>
+        <button data-guide="inspetor">Inspetor do pixel</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="side-title">Amostra</div>
+      <div class="note" id="pxSampleInfo">—</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <section class="hero pixel-hero">
+      <div class="hero-copy">
+        <h1>Análise por <span class="hl">pixel</span> <span class="unit">uso × COS</span></h1>
+        <p class="lede">
+          Trajetórias completas de uso e carbono orgânico do solo, 1985–2025. Esta primeira
+          versão usa uma amostra de 1 tile por UF para diagnosticar degraus do produto de
+          COS, localizar mudanças abruptas e abrir a série completa de um pixel.
+        </p>
+        <div class="badges">
+          <span class="badge">1985–2025 · série completa</span>
+          <span class="badge">1 tile por UF</span>
+          <span class="badge" id="pxBadgeTiles">—</span>
+          <span class="badge" id="pxBadgeRows">—</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="kpis k4">
+      <div class="kpi"><div class="l">Pixels na amostra</div><div class="v" id="pxKPixels">—</div><div class="s">linhas processadas</div></div>
+      <div class="kpi"><div class="l">Tiles amostrados</div><div class="v" id="pxKTiles">—</div><div class="s">1 por UF</div></div>
+      <div class="kpi"><div class="l">Eventos no ranking</div><div class="v" id="pxKEvents">—</div><div class="s">top-k de |ΔCOS|</div></div>
+      <div class="kpi"><div class="l">Séries amostradas</div><div class="v" id="pxKSamples">—</div><div class="s">série completa</div></div>
+    </section>
+
+    <div class="guide" id="guideDiagnostico">
+      <div class="grid">
+        <section class="card span2">
+          <div class="card-head">
+            <div><h2 id="pxHeatTitle">Diagnóstico do ΔCOS por UF e ano</h2><p>Pixels estáveis: mesma classe e COS válido nos dois anos. A amostra é de 1 tile por UF.</p></div>
+            <span class="px-badge" id="pxHeatBadge">—</span>
+          </div>
+          <div class="chart tall" id="pxHeat"></div>
+          <div class="px-legend"><span class="ramp rate" id="pxHeatRamp"></span><span id="pxHeatLegend">taxa de eventos</span></div>
+          <div class="px-note" id="pxHeatNote"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div><h2>COS médio por classe e ano</h2><p>Média ponderada por pixels com COS válido; dados agregados oficiais, não a amostra.</p></div>
+          </div>
+          <div class="chart medium" id="pxClass"></div>
+          <div class="px-note" id="pxClassNote">Selecione uma classe na barra lateral.</div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div><h2>Eventos anuais</h2><p>Taxa de pixels estáveis com |ΔCOS| acima do limiar e mediana do Δ.</p></div>
+          </div>
+          <div class="chart medium" id="pxAnnual"></div>
+          <div class="px-note" id="pxAnnualNote"></div>
+        </section>
+
+        <section class="card span2">
+          <div class="card-head">
+            <div><h2>Anos com maior taxa de eventos</h2><p>Ordenado pela taxa de pixels estáveis acima do limiar.</p></div>
+          </div>
+          <div class="table-wrap" style="max-height:320px">
+            <table class="px-table" id="pxYearsTable"></table>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div class="guide" id="guideEventos" hidden>
+      <div class="grid">
+        <section class="card">
+          <div class="card-head">
+            <div><h2>Eventos por ano e uso</h2><p>Top-k de eventos da amostra; barras empilhadas por mudança de uso.</p></div>
+            <select id="pxUse" class="px-select-inline">
+              <option value="todos" selected>Todos</option>
+              <option value="com">Com mudança de uso</option>
+              <option value="sem">Sem mudança de uso</option>
+            </select>
+          </div>
+          <div class="chart medium" id="pxEventsBar"></div>
+          <div class="px-note">Ranking ilustrativo: o top-k por UF privilegia os maiores |ΔCOS|, não uma amostra aleatória.</div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div><h2>Ranking de eventos</h2><p>Clique numa linha para abrir a série completa no inspetor.</p></div>
+          </div>
+          <div class="table-wrap" style="max-height:520px">
+            <table class="px-table" id="pxEventsTable"></table>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div class="guide" id="guideCarbono" hidden>
+      <div class="grid">
+        <section class="card">
+          <div class="card-head">
+            <div><h2>Transições com COS</h2><p>ΔCOS médio antes/depois da conversão, por par de classes.</p></div>
+            <select id="pxPeriodo" class="px-select-inline"></select>
+          </div>
+          <div class="chart medium" id="pxTransitions"></div>
+          <div class="px-note">Amostra de tiles; COS antes/depois usa os anos adjacentes à conversão.</div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div><h2>Maiores transições</h2><p>Ordenadas pelo número de pixels convertidos na amostra.</p></div>
+          </div>
+          <div class="table-wrap" style="max-height:520px">
+            <table class="px-table" id="pxTransTable"></table>
+          </div>
+        </section>
+
+        <section class="card span2">
+          <div class="card-head"><div><h2>Como ler</h2></div></div>
+          <div class="px-note">Os valores são descritivos e vêm de uma amostra de 1 tile por UF. O estudo de evento completo, com controle por classe de origem e tempo calendário, entra quando a passada nacional estiver pronta. Use esta guia para levantar hipóteses, não para afirmar efeito causal.</div>
+        </section>
+      </div>
+    </div>
+
+    <div class="guide" id="guideTrajetorias" hidden>
+      <div class="grid">
+        <section class="card">
+          <div class="card-head"><div><h2>Tipologia das trajetórias</h2><p>Amostra de pixels; mudanças de 1 ano são fundidas para reduzir ruído de classificação.</p></div></div>
+          <div class="chart medium" id="pxTypo"></div>
+          <div class="px-note" id="pxTypoNote"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><div><h2>Séries de COS da amostra</h2><p>Até 80 séries da UF selecionada; linha grossa = mediana.</p></div></div>
+          <div class="chart medium" id="pxSpaghetti"></div>
+          <div class="px-note">A amostra não é ponderada; as séries servem para ver a forma das trajetórias.</div>
+        </section>
+      </div>
+    </div>
+
+    <div class="guide" id="guideInspetor" hidden>
+      <div class="grid">
+        <section class="card span2">
+          <div class="card-head px-inspector-head">
+            <div>
+              <h2 id="pxInspectorTitle">Série do pixel</h2>
+              <p class="px-inspector-meta" id="pxInspectorSub">Selecione um evento no ranking.</p>
+            </div>
+            <select id="pxEventPick" class="px-select-inline" title="Escolher um evento"></select>
+          </div>
+          <div class="chart medium" id="pxInspectorChart"></div>
+          <div class="use-strip" id="pxUseStrip"></div>
+          <div class="use-strip-legend" id="pxUseLegend"></div>
+          <div class="px-note" id="pxInspectorNote"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
 <script>
@@ -243,18 +449,25 @@
       return new TextDecoder().decode(u8);
     }).then(function (txt) { return JSON.parse(txt); });
   }
+  function loadScript(name) {
+    return new Promise(function (res, rej) {
+      var s = document.createElement("script");
+      s.src = name;
+      s.onload = res;
+      s.onerror = function () { rej(new Error(name)); };
+      document.body.appendChild(s);
+    });
+  }
   loadJson("data.json.gz").then(function (d) {
     window.DASH_DATA = d;
     return loadJson("geo.json.gz");
   }).then(function (g) {
     window.DASH_GEO = g;
-    return new Promise(function (res, rej) {
-      var s = document.createElement("script");
-      s.src = "app.js";
-      s.onload = res;
-      s.onerror = function () { rej(new Error("app.js")); };
-      document.body.appendChild(s);
-    });
+    return loadScript("app.js");
+  }).then(function () {
+    return loadScript("pixel_data.js");
+  }).then(function () {
+    return loadScript("pixel.js");
   }).then(function () {
     setTimeout(function () { ov.remove(); }, 300);
   }).catch(function (e) { fail(e && e.message ? e.message : String(e)); });

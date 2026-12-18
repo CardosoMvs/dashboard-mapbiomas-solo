@@ -1,0 +1,72 @@
+/* Aba "Análise por pixel" */
+[hidden]{display:none!important}
+
+.nav .tab-btn{
+  border:1px solid transparent;background:transparent;color:var(--text-2);
+  font:inherit;font-weight:700;font-size:13px;padding:5px 10px;border-radius:8px;
+  cursor:pointer;line-height:1.2;
+}
+.nav .tab-btn:hover{color:var(--text);background:var(--surface-2)}
+.nav .tab-btn.active{color:var(--accent);background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 28%,var(--border))}
+.nav .nav-sep{width:1px;height:18px;background:var(--border);display:inline-block;align-self:center}
+body.pixels .nav-link,body.pixels .nav-sep{display:none!important}
+body.pixels #expandBtn{display:none!important}
+
+.pixel-app{grid-template-columns:286px minmax(0,1fr)}
+.pixel-hero{padding:2px 2px 0}
+.pixel-hero h1{font-size:clamp(26px,3.1vw,38px)}
+.pixel-hero .lede{font-size:16px;max-width:980px}
+.pixel-app .kpis.k4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:1200px){.pixel-app .kpis.k4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.pixel-app .kpis.k4{grid-template-columns:1fr}}
+
+.guide-list{display:flex;flex-direction:column;gap:6px}
+.guide-list button{
+  text-align:left;border:1px solid var(--border);background:var(--surface-2);
+  color:var(--text-2);border-radius:8px;padding:8px 10px;font-size:12.5px;
+  font-weight:650;cursor:pointer
+}
+.guide-list button:hover{border-color:var(--accent);color:var(--accent)}
+.guide-list button.active{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 35%,var(--border));color:var(--accent)}
+
+.px-note{font-size:11.5px;color:var(--muted);line-height:1.45;margin-top:8px}
+.px-note b{color:var(--text-2)}
+.px-badge{font-size:11px;padding:4px 8px;border-radius:99px;background:var(--surface-2);
+  border:1px solid var(--border);color:var(--text-2);white-space:nowrap}
+.px-legend{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:10.5px;color:var(--text-2);margin-top:6px}
+.px-legend .ramp{height:10px;width:160px;border-radius:99px;border:1px solid var(--border)}
+.px-legend .ramp.rate{background:linear-gradient(90deg,#fff7bc,#fee391,#fec44f,#fe9929,#ec7014,#cc4c02,#662506)}
+.px-legend .ramp.div{background:linear-gradient(90deg,#2166ac,#67a9cf,#f7f7f7,#ef8a62,#b2182b)}
+
+.use-strip{display:flex;height:16px;border-radius:4px;overflow:hidden;margin:6px 0 2px;border:1px solid var(--border);background:var(--surface-2)}
+.use-strip .seg{height:100%;min-width:2px;cursor:help}
+.use-strip .seg:hover{outline:2px solid var(--text);outline-offset:-2px}
+.use-strip-legend{display:flex;flex-wrap:wrap;gap:8px 12px;font-size:10.5px;color:var(--text-2);margin-top:4px}
+.use-strip-legend span{display:inline-flex;align-items:center;gap:4px}
+.use-strip-legend i{width:9px;height:9px;border-radius:2px;display:inline-block}
+
+.px-table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+.px-table th{position:sticky;top:0;background:var(--surface);text-align:left;z-index:1;
+  border-bottom:1px solid var(--border);padding:7px 8px;color:var(--muted);font-size:11px;
+  text-transform:uppercase;letter-spacing:.05em}
+.px-table td{border-bottom:1px solid var(--border);padding:7px 8px;vertical-align:top}
+.px-table td.num,.px-table th.num{text-align:right}
+.px-table tbody tr:hover{background:var(--surface-2)}
+.px-table tbody tr{cursor:pointer}
+.px-table .muted{color:var(--muted)}
+.px-table .em{color:var(--accent);font-weight:700}
+.px-table .up{color:#cc4c02;font-weight:700}
+.px-table .down{color:#2166ac;font-weight:700}
+
+.px-select-inline{width:auto;min-width:120px;padding:5px 7px;font-size:11.5px}
+.px-kpi-sub{font-size:11px;color:var(--muted);margin-top:2px}
+.px-empty{display:grid;place-items:center;height:100%;min-height:160px;color:var(--muted);
+  font-size:12.5px;text-align:center;padding:18px}
+.px-warn{color:var(--orange);font-size:11.5px;line-height:1.45;margin-top:8px}
+.px-inspector-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.px-inspector-meta{font-size:11.5px;color:var(--text-2);margin-top:3px}
+.px-inspector-meta b{color:var(--text)}
+@media (max-width:720px){
+  .pixel-app{grid-template-columns:1fr}
+  .pixel-hero .lede{font-size:15px}
+}
