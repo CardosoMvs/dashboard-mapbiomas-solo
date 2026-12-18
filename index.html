@@ -410,11 +410,29 @@
           <div class="card-head px-inspector-head">
             <div>
               <h2 id="pxInspectorTitle">Série do pixel</h2>
-              <p class="px-inspector-meta" id="pxInspectorSub">Selecione um evento no ranking.</p>
+              <p class="px-inspector-meta" id="pxInspectorSub">Selecione um evento no ranking ou clique no mapa.</p>
             </div>
-            <select id="pxEventPick" class="px-select-inline" title="Escolher um evento"></select>
+            <div class="px-inspector-tools">
+              <select id="pxEventPick" class="px-select-inline" title="Escolher um evento"></select>
+              <span class="px-badge" id="pxApiStatus">API local: verificando…</span>
+            </div>
           </div>
-          <div class="chart medium" id="pxInspectorChart"></div>
+          <div class="px-map-tools">
+            <label>Ano do buffer <select id="pxBufferYear" class="px-select-inline"></select></label>
+            <label>Raio <select id="pxRadius" class="px-select-inline">
+              <option value="3">3 px</option>
+              <option value="5">5 px</option>
+              <option value="10" selected>10 px</option>
+              <option value="15">15 px</option>
+            </select></label>
+            <label class="px-check"><input type="checkbox" id="pxShowUse" checked> Uso</label>
+            <label class="px-check"><input type="checkbox" id="pxShowCos" checked> COS</label>
+            <span class="px-hint-inline">Clique no mapa para escolher um pixel.</span>
+          </div>
+          <div class="px-inspector-grid">
+            <div id="pxMap"></div>
+            <div class="chart medium" id="pxInspectorChart"></div>
+          </div>
           <div class="use-strip" id="pxUseStrip"></div>
           <div class="use-strip-legend" id="pxUseLegend"></div>
           <div class="px-note" id="pxInspectorNote"></div>

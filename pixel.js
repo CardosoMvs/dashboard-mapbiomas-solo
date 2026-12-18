@@ -19,7 +19,27 @@
     use: "todos",
     periodo: "1985-2025",
     event: null,
+    apiPixel: null,
+    apiBuffers: null,
+    buffers: null,
+    bufferYear: 2025,
+    bufferRadius: 10,
   };
+
+  const API_BASE = (() => {
+    if (location.protocol === "file:") return "http://127.0.0.1:8766";
+    if (location.hostname === "127.0.0.1" || location.hostname === "localhost") {
+      return location.port === "8766" ? "" : "http://127.0.0.1:8766";
+    }
+    return null;
+  })();
+  let apiAvailable = false;
+  let pxMap = null;
+  let pxMarker = null;
+  let pxRect = null;
+  let useOverlay = null;
+  let cosOverlay = null;
+  let bufferSeq = 0;
 
   const nf0 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
   const nf1 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
@@ -97,6 +117,7 @@
   }
   function resizeAll() {
     Object.values(charts).forEach((c) => c && c.resize());
+    if (pxMap) pxMap.invalidateSize();
   }
 
   /* ------------------------------ dados ------------------------------ */
@@ -212,6 +233,7 @@
   function showGuide(name) {
     state.guide = name;
     updateFilterVisibility(name);
+    if (name === "inspetor" && API_BASE != null && !apiAvailable) checkApi();
     $$(".guide-list button").forEach((b) => b.classList.toggle("active", b.dataset.guide === name));
     Object.values(GUIDE_ID).forEach((id) => {
       const el = document.getElementById(id);
@@ -573,6 +595,14 @@
   function openEvent(e) {
     if (!e) return;
     state.event = e;
+    state.apiPixel = null;
+    state.apiBuffers = null;
+    state.buffers = null;
+    if (e.ano) {
+      state.bufferYear = Number(e.ano);
+      const y = $("#pxBufferYear");
+      if (y) y.value = String(state.bufferYear);
+    }
     const idx = (P.eventos || []).indexOf(e);
     const pick = $("#pxEventPick");
     if (pick && idx >= 0) pick.value = String(idx);
@@ -778,34 +808,335 @@
     );
   }
 
+  /* ------------------------------ mapa e API ------------------------------ */
+  function setApiStatus(ok, text) {
+    const el = $("#pxApiStatus");
+    if (!el) return;
+    el.textContent = text;
+    el.classList.toggle("px-api-ok", ok === true);
+    el.classList.toggle("px-api-off", ok === false);
+  }
+
+  async function checkApi() {
+    if (API_BASE == null) {
+      setApiStatus(false, "API local: indisponível nesta versão");
+      return;
+    }
+    setApiStatus(null, "API local: verificando…");
+    try {
+      const r = await fetch(API_BASE + "/api/health", { cache: "no-store" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const d = await r.json();
+      apiAvailable = !!d.ok;
+      setApiStatus(apiAvailable, apiAvailable ? "API local: conectada" : "API local: não encontrada");
+      if (apiAvailable && state.tab === "pixels" && state.guide === "inspetor") {
+        const src = currentSource();
+        if (src) fetchBuffers(src, state.bufferYear, state.bufferRadius);
+      }
+    } catch (e) {
+      apiAvailable = false;
+      setApiStatus(false, "API local: não encontrada");
+    }
+  }
+
+  function ensureMap() {
+    const el = $("#pxMap");
+    if (!el) return false;
+    if (!window.L) {
+      el.innerHTML = '<div class="px-empty">Leaflet não carregou.</div>';
+      return false;
+    }
+    if (pxMap) {
+      setTimeout(() => pxMap.invalidateSize(), 80);
+      return true;
+    }
+    pxMap = L.map(el, { zoomControl: true, attributionControl: true, zoomSnap: 0.25 }).setView([-15, -50], 4);
+    const sat = L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      { attribution: "© Esri, Maxar, Earthstar Geographics", maxZoom: 18 }
+    );
+    const light = L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+      { attribution: "© Esri, HERE, Garmin, © OpenStreetMap contributors", maxZoom: 16 }
+    );
+    const osm = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "© OpenStreetMap",
+      subdomains: "abc",
+      maxZoom: 19,
+    });
+    sat.addTo(pxMap);
+    L.control.layers({ "Satélite": sat, "Mapa claro": light, "OpenStreetMap": osm }, null, {
+      position: "topright",
+      collapsed: true,
+    }).addTo(pxMap);
+    L.control.scale({ imperial: false, position: "bottomleft" }).addTo(pxMap);
+    pxMap.on("click", (ev) => selectFromMap(ev.latlng.lng, ev.latlng.lat));
+    setTimeout(() => pxMap.invalidateSize(), 80);
+    return true;
+  }
+
+  function updateMap(src) {
+    if (!ensureMap() || !src) return;
+    if (src.lon != null && src.lat != null) {
+      const lat = Number(src.lat);
+      const lon = Number(src.lon);
+      if (isFinite(lat) && isFinite(lon)) {
+        pxMap.setView([lat, lon], Math.max(pxMap.getZoom(), 15));
+        if (pxMarker) pxMap.removeLayer(pxMarker);
+        pxMarker = L.circleMarker([lat, lon], {
+          radius: 6,
+          color: "#ffffff",
+          weight: 2,
+          fillColor: colors().accent,
+          fillOpacity: 1,
+        }).addTo(pxMap);
+        const d = 0.000135;
+        if (pxRect) pxMap.removeLayer(pxRect);
+        pxRect = L.rectangle(
+          [[lat - d, lon - d], [lat + d, lon + d]],
+          { color: "#ffffff", weight: 1, fill: false, dashArray: "2,2" }
+        ).addTo(pxMap);
+      }
+    }
+    setTimeout(() => pxMap.invalidateSize(), 80);
+  }
+
+  function clearBuffers() {
+    if (useOverlay && pxMap && pxMap.hasLayer(useOverlay)) pxMap.removeLayer(useOverlay);
+    if (cosOverlay && pxMap && pxMap.hasLayer(cosOverlay)) pxMap.removeLayer(cosOverlay);
+    useOverlay = null;
+    cosOverlay = null;
+  }
+
+  function bufferCanvas(buf, paint) {
+    if (!buf || !buf.length || !buf[0] || !buf[0].length) return null;
+    const h = buf.length;
+    const w = buf[0].length;
+    const scale = 8;
+    const canvas = document.createElement("canvas");
+    canvas.width = w * scale;
+    canvas.height = h * scale;
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    for (let r = 0; r < h; r++) {
+      for (let c = 0; c < w; c++) {
+        const color = paint(buf[r][c]);
+        if (!color) continue;
+        ctx.fillStyle = color;
+        ctx.fillRect(c * scale, r * scale, scale, scale);
+      }
+    }
+    return canvas.toDataURL("image/png");
+  }
+
+  const COS_STOPS = [
+    [255, 255, 229], [255, 247, 188], [254, 227, 145], [254, 196, 79],
+    [254, 153, 41], [236, 112, 20], [204, 76, 2], [153, 52, 4], [102, 37, 6],
+  ];
+  function cosColor(v, min, max) {
+    if (v == null || !isFinite(v) || v <= 0) return null;
+    const t = Math.max(0, Math.min(1, (v - min) / (max > min ? max - min : 1)));
+    const p = t * (COS_STOPS.length - 1);
+    const i = Math.min(COS_STOPS.length - 2, Math.floor(p));
+    const f = p - i;
+    const a = COS_STOPS[i];
+    const b = COS_STOPS[i + 1];
+    return "rgb(" + Math.round(a[0] + (b[0] - a[0]) * f) + "," +
+      Math.round(a[1] + (b[1] - a[1]) * f) + "," +
+      Math.round(a[2] + (b[2] - a[2]) * f) + ")";
+  }
+
+  function drawBuffers(data) {
+    state.buffers = data;
+    clearBuffers();
+    if (!pxMap || !data) return;
+    const showUse = $("#pxShowUse") ? $("#pxShowUse").checked : true;
+    const showCos = $("#pxShowCos") ? $("#pxShowCos").checked : true;
+    if (showUse && data.use_buffer && data.use_buffer.length && data.use_bounds) {
+      const url = bufferCanvas(data.use_buffer, (code) => (Number(code) > 0 ? usoColor(code) : null));
+      if (url) {
+        const b = data.use_bounds;
+        useOverlay = L.imageOverlay(url, [[b[1], b[0]], [b[3], b[2]]], {
+          opacity: 0.78,
+          interactive: false,
+        }).addTo(pxMap);
+      }
+    }
+    if (showCos && data.cos_buffer && data.cos_buffer.length && data.cos_bounds) {
+      let min = Infinity;
+      let max = -Infinity;
+      data.cos_buffer.forEach((row) =>
+        row.forEach((v) => {
+          if (v > 0) {
+            if (v < min) min = v;
+            if (v > max) max = v;
+          }
+        })
+      );
+      if (isFinite(min) && isFinite(max)) {
+        const url = bufferCanvas(data.cos_buffer, (v) => cosColor(v, min, max));
+        if (url) {
+          const b = data.cos_bounds;
+          cosOverlay = L.imageOverlay(url, [[b[1], b[0]], [b[3], b[2]]], {
+            opacity: 0.82,
+            interactive: false,
+          }).addTo(pxMap);
+        }
+      }
+    }
+  }
+
+  async function fetchBuffers(src, year, radius) {
+    if (!apiAvailable || !src || src.lon == null || src.lat == null) {
+      clearBuffers();
+      state.buffers = null;
+      return;
+    }
+    const token = ++bufferSeq;
+    const uf = src.uf && src.uf !== "BR" ? src.uf : "";
+    const url =
+      API_BASE + "/api/pixel?lon=" + encodeURIComponent(src.lon) +
+      "&lat=" + encodeURIComponent(src.lat) +
+      "&year=" + encodeURIComponent(year) +
+      "&radius=" + encodeURIComponent(radius) +
+      "&uf=" + encodeURIComponent(uf);
+    try {
+      const r = await fetch(url, { cache: "no-store" });
+      const d = await r.json();
+      if (token !== bufferSeq) return;
+      if (!d.ok) throw new Error(d.error || "erro ao ler buffers");
+      setApiStatus(true, "API local: conectada");
+      drawBuffers(d);
+    } catch (e) {
+      if (token !== bufferSeq) return;
+      clearBuffers();
+      state.buffers = null;
+      console.warn("buffers:", e);
+    }
+  }
+
+  async function selectFromMap(lon, lat) {
+    if (!apiAvailable && API_BASE != null) await checkApi();
+    if (!apiAvailable) {
+      setApiStatus(false, "API local: não encontrada");
+      $("#pxInspectorSub").textContent =
+        "Inicie scripts/pixel_server.py e abra http://127.0.0.1:8766/ para selecionar pixels no mapa.";
+      return;
+    }
+    const hint = state.event && state.event.uf
+      ? state.event.uf
+      : state.uf !== "BR"
+      ? state.uf
+      : "";
+    setApiStatus(true, "API local: buscando pixel…");
+    const url =
+      API_BASE + "/api/pixel?lon=" + encodeURIComponent(lon) +
+      "&lat=" + encodeURIComponent(lat) +
+      "&year=" + encodeURIComponent(state.bufferYear) +
+      "&radius=" + encodeURIComponent(state.bufferRadius) +
+      "&uf=" + encodeURIComponent(hint);
+    try {
+      const r = await fetch(url, { cache: "no-store" });
+      const d = await r.json();
+      if (!d.ok) throw new Error(d.error || "pixel não encontrado");
+      d.ano = d.year;
+      state.apiPixel = d;
+      state.apiBuffers = d;
+      state.event = null;
+      state.bufferYear = Number(d.year);
+      state.bufferRadius = Number(d.radius);
+      const pick = $("#pxEventPick");
+      if (pick) pick.value = "";
+      const y = $("#pxBufferYear");
+      if (y) y.value = String(state.bufferYear);
+      const rad = $("#pxRadius");
+      if (rad) rad.value = String(state.bufferRadius);
+      setApiStatus(true, "API local: conectada");
+      renderInspector();
+    } catch (e) {
+      setApiStatus(true, "API local: conectada");
+      $("#pxInspectorSub").textContent = "Não foi possível selecionar: " + (e.message || e);
+    }
+  }
+
+  function currentSource() {
+    return state.apiPixel || state.event || (P.eventos && P.eventos[0]) || null;
+  }
+
+  function buildBufferControls() {
+    const y = $("#pxBufferYear");
+    if (y) {
+      if (!anos.includes(state.bufferYear)) state.bufferYear = anos[anos.length - 1];
+      y.innerHTML = anos
+        .slice()
+        .reverse()
+        .map((a) => "<option value='" + a + "'>" + a + "</option>")
+        .join("");
+      y.value = String(state.bufferYear);
+      y.addEventListener("change", (e) => {
+        state.bufferYear = Number(e.target.value);
+        state.apiBuffers = null;
+        const src = currentSource();
+        if (state.apiPixel) renderInspector();
+        else if (src) fetchBuffers(src, state.bufferYear, state.bufferRadius);
+      });
+    }
+    const rad = $("#pxRadius");
+    if (rad) {
+      rad.value = String(state.bufferRadius);
+      rad.addEventListener("change", (e) => {
+        state.bufferRadius = Number(e.target.value);
+        state.apiBuffers = null;
+        const src = currentSource();
+        if (state.apiPixel) renderInspector();
+        else if (src) fetchBuffers(src, state.bufferYear, state.bufferRadius);
+      });
+    }
+    ["pxShowUse", "pxShowCos"].forEach((id) => {
+      const cb = $("#" + id);
+      if (cb) cb.addEventListener("change", () => {
+        if (state.buffers) drawBuffers(state.buffers);
+      });
+    });
+  }
+
   /* ------------------------------ inspetor ------------------------------ */
   function buildEventPick() {
     const pick = $("#pxEventPick");
     if (!pick) return;
-    pick.innerHTML = (P.eventos || [])
-      .map(
-        (e, i) =>
-          "<option value='" + i + "'>" + esc(e.uf) + " " + e.ano + " · " +
-          esc(usoName(e.de)) + " → " + esc(usoName(e.para)) +
-          " · Δ " + fmtSigned(e.delta) + "</option>"
-      )
-      .join("");
-    if (state.event) {
+    pick.innerHTML =
+      "<option value=''>Seleção no mapa</option>" +
+      (P.eventos || [])
+        .map(
+          (e, i) =>
+            "<option value='" + i + "'>" + esc(e.uf) + " " + e.ano + " · " +
+            esc(usoName(e.de)) + " → " + esc(usoName(e.para)) +
+            " · Δ " + fmtSigned(e.delta) + "</option>"
+        )
+        .join("");
+    if (state.apiPixel) pick.value = "";
+    else if (state.event) {
       const idx = (P.eventos || []).indexOf(state.event);
       if (idx >= 0) pick.value = String(idx);
     }
   }
   function renderInspector() {
-    if (!P || !(P.eventos || []).length) {
-      empty("pxInspectorChart", "Nenhum evento disponível na amostra.");
+    if (!P) {
+      empty("pxInspectorChart", "pixel_data.js não encontrado.");
       return;
     }
-    if (!state.event) state.event = P.eventos[0];
-    const e = state.event;
+    const src = currentSource();
+    if (!src) {
+      empty("pxInspectorChart", "Nenhum pixel ou evento disponível.");
+      return;
+    }
+    const isApi = !!state.apiPixel;
+    const e = src;
     const c = colors();
     const ch = prep("pxInspectorChart");
     if (!ch) return;
     const data = anos.map((year, i) => (e.cos[i] > 0 ? e.cos[i] : null));
+    const markYear = isApi ? state.bufferYear : e.ano;
     ch.setOption(
       Object.assign(base(c), {
         tooltip: Object.assign(base(c).tooltip, {
@@ -838,24 +1169,60 @@
             markLine: {
               symbol: "none",
               lineStyle: { color: c.text2, type: "dashed" },
-              label: { color: c.text2, formatter: "evento" },
-              data: [{ xAxis: e.ano }],
+              label: { color: c.text2, formatter: isApi ? "ano" : "evento" },
+              data: [{ xAxis: markYear }],
             },
           },
         ],
       }),
       true
     );
-    $("#pxInspectorTitle").textContent = "Série do pixel — " + e.uf + " · " + munName(e.mun);
-    $("#pxInspectorSub").innerHTML =
-      "Evento em <b>" + e.ano + "</b>: COS " + fmt2(e.cos_antes) + " → " + fmt2(e.cos_depois) +
-      " t/ha (Δ <b>" + fmtSigned(e.delta) + "</b>) · " +
-      esc(usoName(e.de)) + " → " + esc(usoName(e.para)) +
-      " · " + (e.mudou_uso ? "com" : "sem") + " mudança de uso";
+
+    if (isApi) {
+      const yi = anos.indexOf(Number(markYear));
+      const cosv = yi >= 0 ? e.cos[yi] : null;
+      const usev = yi >= 0 ? e.use[yi] : null;
+      $("#pxInspectorTitle").textContent =
+        "Pixel selecionado — " + e.uf + " · " + munName(e.mun);
+      $("#pxInspectorSub").innerHTML =
+        "Clique no mapa para trocar · <b>" + Number(e.lon).toFixed(5) + "</b>, <b>" +
+        Number(e.lat).toFixed(5) + "</b> · COS " +
+        (cosv > 0 ? "<b>" + fmt2(cosv) + " t/ha</b>" : "sem dado") +
+        " em " + markYear + " · " + esc(usoName(usev));
+    } else {
+      $("#pxInspectorTitle").textContent = "Série do pixel — " + e.uf + " · " + munName(e.mun);
+      $("#pxInspectorSub").innerHTML =
+        "Evento em <b>" + e.ano + "</b>: COS " + fmt2(e.cos_antes) + " → " + fmt2(e.cos_depois) +
+        " t/ha (Δ <b>" + fmtSigned(e.delta) + "</b>) · " +
+        esc(usoName(e.de)) + " → " + esc(usoName(e.para)) +
+        " · " + (e.mudou_uso ? "com" : "sem") + " mudança de uso";
+    }
+
+    const pick = $("#pxEventPick");
+    if (pick) {
+      if (isApi) pick.value = "";
+      else {
+        const idx = (P.eventos || []).indexOf(e);
+        if (idx >= 0) pick.value = String(idx);
+      }
+    }
+
     renderUseStrip(e);
+    updateMap(e);
+    if (isApi && state.apiBuffers) drawBuffers(state.apiBuffers);
+    else if (apiAvailable) fetchBuffers(e, state.bufferYear, state.bufferRadius);
+    else clearBuffers();
+
+    const key = isApi
+      ? "Coordenadas <b>" + Number(e.lon).toFixed(5) + ", " + Number(e.lat).toFixed(5) +
+        "</b> · tile " + esc(e.tile) + " / linha " + fmt0(e.row)
+      : "Chave: <b>" + esc(e.uf) + " / " + esc(e.tile) + " / linha " + fmt0(e.row) + "</b>";
+    const bufInfo = apiAvailable
+      ? " · buffer de " + state.bufferYear + ", raio " + state.bufferRadius +
+        " px · uso nas cores C11; COS em amarelo→marrom (0 transparente)"
+      : " · API local não conectada: mapa/satélite disponíveis; buffers e clique exigem scripts/pixel_server.py";
     $("#pxInspectorNote").innerHTML =
-      "Chave: <b>" + esc(e.uf) + " / " + esc(e.tile) + " / linha " + fmt0(e.row) +
-      "</b>. COS = 0 é tratado como ausente. A faixa mostra a classe C11 de cada ano.";
+      key + ". COS = 0 é tratado como ausente. A faixa mostra a classe C11 de cada ano." + bufInfo;
   }
   function renderUseStrip(e) {
     const strip = $("#pxUseStrip");
@@ -981,7 +1348,9 @@
       return;
     }
     buildSelects();
+    buildBufferControls();
     updateSampleInfo();
+    checkApi();
 
     $$(".tab-btn").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
     $$(".nav-link").forEach((a) => a.addEventListener("click", () => switchTab("overview")));
@@ -1036,7 +1405,21 @@
     const pick = $("#pxEventPick");
     if (pick)
       pick.addEventListener("change", (e) => {
-        state.event = P.eventos[Number(e.target.value)] || null;
+        const val = e.target.value;
+        if (val === "") {
+          if (state.apiPixel) renderInspector();
+          return;
+        }
+        const ev = (P.eventos || [])[Number(val)] || null;
+        state.event = ev;
+        state.apiPixel = null;
+        state.apiBuffers = null;
+        state.buffers = null;
+        if (ev && ev.ano) {
+          state.bufferYear = Number(ev.ano);
+          const y = $("#pxBufferYear");
+          if (y) y.value = String(state.bufferYear);
+        }
         renderInspector();
       });
 

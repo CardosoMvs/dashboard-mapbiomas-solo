@@ -66,6 +66,27 @@ body.pixels #expandBtn{display:none!important}
 .px-inspector-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .px-inspector-meta{font-size:11.5px;color:var(--text-2);margin-top:3px}
 .px-inspector-meta b{color:var(--text)}
+.px-inspector-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.px-inspector-tools #pxEventPick{max-width:360px}
+.px-map-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:2px 0 10px;
+  font-size:11.5px;color:var(--text-2)}
+.px-map-tools label{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.px-map-tools select{width:auto;min-width:78px;padding:5px 7px;font-size:11.5px}
+.px-check{font-weight:650;cursor:pointer}
+.px-check input{accent-color:var(--accent);margin:0}
+.px-hint-inline{font-size:10.5px;color:var(--muted);margin-left:auto}
+.px-inspector-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:stretch}
+#pxMap{height:430px;border:1px solid var(--border);border-radius:10px;overflow:hidden;
+  background:var(--surface-2);z-index:0}
+#pxMap .leaflet-container{border-radius:10px;background:var(--surface-2)}
+#pxMap .leaflet-control-attribution{font-size:8px}
+.px-api-ok{color:var(--green);border-color:color-mix(in srgb,var(--green) 35%,var(--border))}
+.px-api-off{color:var(--orange);border-color:color-mix(in srgb,var(--orange) 35%,var(--border))}
+@media (max-width:1100px){
+  .px-inspector-grid{grid-template-columns:1fr}
+  #pxMap{height:360px}
+  .px-hint-inline{margin-left:0;width:100%}
+}
 @media (max-width:720px){
   .pixel-app{grid-template-columns:1fr}
   .pixel-hero .lede{font-size:15px}
