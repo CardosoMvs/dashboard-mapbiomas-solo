@@ -11,11 +11,10 @@
 }
 .brand-logo{height:46px;width:auto;display:block}
 @media (max-width:720px){ .brand-logo{height:32px} }
-/* os logos têm texto escuro: um fundo branco único no tema escuro */
-:root[data-theme="dark"] .brand{background:#fff;border-radius:8px;padding:3px 7px}
-@media (prefers-color-scheme: dark){
-  :root:where(:not([data-theme="light"])) .brand{background:#fff;border-radius:8px;padding:3px 7px}
-}
+/* Logo MapBiomas Solo no canto superior esquerdo, como o anterior */
+.brand-logo-mapbiomas{height:60px;width:auto;display:block}
+@media (max-width:900px){ .brand-logo-mapbiomas{height:44px} }
+@media (max-width:520px){ .brand-logo-mapbiomas{height:36px} }
 @media (max-width:520px){
   .brand-logo{height:28px}
   #covBadge{display:none}

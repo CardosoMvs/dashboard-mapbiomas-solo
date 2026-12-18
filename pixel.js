@@ -1369,7 +1369,7 @@
     }
     const e = state.event;
     const c = colors();
-    const carbonColor = cssVar("--cos-ink") || "#993404";
+    const carbonColor = cssVar("--cos-chart") || "#993404";
     const ch = prep("pxInspectorChart");
     if (!ch) return;
     const data = anos.map((year, i) => (e.cos[i] > 0 ? e.cos[i] : null));
@@ -1454,6 +1454,26 @@
           " title='" + s.start + "–" + s.end + ": " + esc(usoName(s.cod)) + "'></div>"
       )
       .join("");
+    const yearsBox = $("#pxUseYears");
+    if (yearsBox) {
+      const n = e.use.length;
+      const changes = [];
+      for (let i = 1; i < n - 1; i++) {
+        if (e.use[i] !== e.use[i - 1]) changes.push(i);
+      }
+      const parts = ["<span class='edge start'>" + anos[0] + "</span>"];
+      changes.forEach((i, k) => {
+        const pct = (i / (n - 1)) * 100;
+        const alt = k % 2 === 0 || i <= 2 || i >= n - 4 ? " alt" : "";
+        parts.push(
+          "<span class='change" + alt + "' style='left:" + pct.toFixed(3) + "%'" +
+          " title='" + anos[i] + ": " + esc(usoName(e.use[i - 1])) +
+          " → " + esc(usoName(e.use[i])) + "'>" + anos[i] + "</span>"
+        );
+      });
+      parts.push("<span class='edge end'>" + anos[n - 1] + "</span>");
+      yearsBox.innerHTML = parts.join("");
+    }
     if (legend) {
       const seen = new Set();
       legend.innerHTML = segs
