@@ -186,8 +186,32 @@
     trajetorias: "guideTrajetorias",
     inspetor: "guideInspetor",
   };
+  // Cada guia mostra apenas os filtros laterais que realmente usa.
+  const FILTERS_BY_GUIDE = {
+    diagnostico: ["uf", "classe", "limiar", "metric"],
+    eventos: ["uf", "limiar"],
+    carbono: [],
+    trajetorias: ["uf"],
+    inspetor: [],
+  };
+  const FILTER_ELEMENTS = {
+    uf: "#pxFieldUf",
+    classe: "#pxFieldClasse",
+    limiar: "#pxFieldLimiar",
+    metric: "#pxFieldMetric",
+  };
+  function updateFilterVisibility(name) {
+    const show = FILTERS_BY_GUIDE[name] || [];
+    Object.entries(FILTER_ELEMENTS).forEach(([key, sel]) => {
+      const el = $(sel);
+      if (el) el.hidden = !show.includes(key);
+    });
+    const card = $("#pxFilterCard");
+    if (card) card.hidden = show.length === 0;
+  }
   function showGuide(name) {
     state.guide = name;
+    updateFilterVisibility(name);
     $$(".guide-list button").forEach((b) => b.classList.toggle("active", b.dataset.guide === name));
     Object.values(GUIDE_ID).forEach((id) => {
       const el = document.getElementById(id);

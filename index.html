@@ -224,17 +224,17 @@
 
 <div class="app pixel-app" id="pixelApp" hidden>
   <aside class="sidebar">
-    <div class="card">
+    <div class="card" id="pxFilterCard">
       <div class="side-title">Filtros da análise</div>
-      <div class="field">
+      <div class="field" id="pxFieldUf">
         <label for="pxUf">UF</label>
         <select id="pxUf"></select>
       </div>
-      <div class="field">
+      <div class="field" id="pxFieldClasse">
         <label for="pxClasse">Classe para a série de COS</label>
         <select id="pxClasse"></select>
       </div>
-      <div class="field">
+      <div class="field" id="pxFieldLimiar">
         <label for="pxLimiar">Limiar de |ΔCOS|</label>
         <select id="pxLimiar">
           <option value="3">3 t/ha</option>
@@ -242,7 +242,7 @@
           <option value="10">10 t/ha</option>
         </select>
       </div>
-      <div class="field">
+      <div class="field" id="pxFieldMetric">
         <label for="pxMetric">Métrica do heatmap</label>
         <select id="pxMetric">
           <option value="rate" selected>Taxa de eventos</option>
@@ -300,7 +300,7 @@
       <div class="grid">
         <section class="card span2">
           <div class="card-head">
-            <div><h2 id="pxHeatTitle">Diagnóstico do ΔCOS por UF e ano</h2><p>Pixels estáveis: mesma classe e COS válido nos dois anos. A amostra é de 1 tile por UF.</p></div>
+            <div><h2 id="pxHeatTitle">Diagnóstico do ΔCOS por UF e ano</h2><p>Pixels estáveis: mesma classe e COS válido nos dois anos. O heatmap mostra todas as UFs; o filtro de UF vale para as séries e a tabela.</p></div>
             <span class="px-badge" id="pxHeatBadge">—</span>
           </div>
           <div class="chart tall" id="pxHeat"></div>
