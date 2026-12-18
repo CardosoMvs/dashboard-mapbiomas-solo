@@ -414,8 +414,8 @@
             </div>
             <div class="px-inspector-tools">
               <select id="pxEventPick" class="px-select-inline" title="Escolher um evento"></select>
-              <a id="pxMapBiomasLink" class="px-badge" target="_blank" rel="noopener"
-                 title="Abrir este tema e ano na plataforma MapBiomas">Abrir no MapBiomas</a>
+              <a id="pxEarthLink" class="px-badge" target="_blank" rel="noopener"
+                 title="Abrir este ponto no Google Earth; use as imagens históricas para trocar o ano">Abrir no Google Earth</a>
             </div>
           </div>
           <div class="px-map-tools">
@@ -430,7 +430,9 @@
               <option value="300" selected>300 m</option>
               <option value="600">600 m</option>
             </select></label>
-            <span class="px-hint-inline">Camada real do MapBiomas; o círculo marca o buffer. Escolha “Nenhuma” para ver só o satélite.</span>
+            <label>Opacidade <input id="pxMbOpacity" type="range" min="0" max="100" step="5" value="75"><span id="pxMbOpacityVal">75%</span></label>
+            <label class="px-check"><input type="checkbox" id="pxMbClip" checked> Só no buffer</label>
+            <span class="px-hint-inline">O buffer define a área da camada MapBiomas; desmarque para o mapa todo.</span>
           </div>
           <div class="px-inspector-grid">
             <div id="pxMap"></div>

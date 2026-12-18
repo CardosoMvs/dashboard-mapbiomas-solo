@@ -22,6 +22,8 @@
     mbTheme: "coverage",
     mbYear: 2025,
     bufferRadius: 300,
+    mbOpacity: 0.75,
+    mbClip: true,
   };
 
   let pxMap = null;
@@ -800,12 +802,6 @@
       legendKey: "coverage-bypu14",
       pixelValues: [3, 6, 4, 7, 5, 49, 12, 77, 11, 84, 50, 32, 29, 15, 39, 20, 40, 62, 41, 46, 47, 35, 48, 9, 21, 23, 24, 30, 75, 91, 25, 33, 31],
       opacity: 0.82,
-      platform: {
-        id: 13,
-        theme: "coverage",
-        subtheme: "coverage_coverage-30m-droufo",
-        legend: "coverage-bypu14",
-      },
     },
     soil: {
       label: "Estoque de COS",
@@ -813,12 +809,6 @@
       legendKey: "soil_soil_organic_carbon_stock_mapbiomas_soil_organic_carbon_stock",
       pixelValues: [1, 2, 3, 4, 5, 6, 7, 8, 9],
       opacity: 0.62,
-      platform: {
-        id: 31,
-        theme: "soil",
-        subtheme: "soil_soil_organic_carbon_stock",
-        legend: "soil_soil_organic_carbon_stock_mapbiomas_soil_organic_carbon_stock",
-      },
     },
   };
   let mbLayer = null;
@@ -857,8 +847,31 @@
       collapsed: true,
     }).addTo(pxMap);
     L.control.scale({ imperial: false, position: "bottomleft" }).addTo(pxMap);
+    pxMap.on("move zoom", applyMbClip);
     setTimeout(() => pxMap.invalidateSize(), 80);
     return true;
+  }
+
+  function applyMbClip() {
+    if (!mbLayer || !pxMap) return;
+    const el = mbLayer.getContainer();
+    if (!el) return;
+    const src = currentSource();
+    if (!state.mbClip || !src || src.lon == null || src.lat == null) {
+      el.style.clipPath = "";
+      return;
+    }
+    const lat = Number(src.lat);
+    const lon = Number(src.lon);
+    const dLat = (Number(state.bufferRadius) || 300) / 111320;
+    const mapRect = pxMap.getContainer().getBoundingClientRect();
+    const layerRect = el.getBoundingClientRect();
+    const center = pxMap.latLngToContainerPoint([lat, lon]);
+    const edge = pxMap.latLngToContainerPoint([lat + dLat, lon]);
+    const r = Math.abs(center.y - edge.y);
+    const x = center.x - (layerRect.left - mapRect.left);
+    const y = center.y - (layerRect.top - mapRect.top);
+    el.style.clipPath = "circle(" + r + "px at " + x + "px " + y + "px)";
   }
 
   function updateMap(src) {
@@ -892,30 +905,28 @@
         }).addTo(pxMap);
       }
     }
-    setTimeout(() => pxMap.invalidateSize(), 80);
+    setTimeout(() => {
+      pxMap.invalidateSize();
+      applyMbClip();
+    }, 80);
   }
 
-  function platformUrl(theme, year) {
-    const t = MB_THEMES[theme];
-    if (!t) return "";
-    const q = new URLSearchParams();
-    q.set("t[regionKey]", "brazil");
-    q.set("t[divisionCategoryId]", "213");
-    q.set("tl[id]", String(t.platform.id));
-    q.set("tl[themeKey]", t.platform.theme);
-    q.set("tl[subthemeKey]", t.platform.subtheme);
-    q.set("tl[legendKey]", t.platform.legend);
-    q.set("tl[year]", String(year));
-    t.pixelValues.forEach((v) => q.append("tl[pixelValues][]", String(v)));
-    return "https://plataforma.mapbiomas.org/projects/mapbiomas/brazil?" + q.toString();
+  function googleEarthUrl(lat, lon) {
+    return "https://earth.google.com/web/@" +
+      Number(lat).toFixed(6) + "," + Number(lon).toFixed(6) +
+      ",0a,1200d,35y,0h,0t,0r";
   }
 
-  function updateMapBiomasLink() {
-    const link = $("#pxMapBiomasLink");
+  function updateEarthLink() {
+    const link = $("#pxEarthLink");
     if (!link) return;
-    const theme = state.mbTheme;
-    link.hidden = !theme;
-    if (theme) link.href = platformUrl(theme, state.mbYear);
+    const src = currentSource();
+    if (!src || src.lon == null || src.lat == null) {
+      link.hidden = true;
+      return;
+    }
+    link.hidden = false;
+    link.href = googleEarthUrl(src.lat, src.lon);
   }
 
   async function updateMapBiomas() {
@@ -924,7 +935,7 @@
       pxMap.removeLayer(mbLayer);
       mbLayer = null;
     }
-    updateMapBiomasLink();
+    updateEarthLink();
     const theme = state.mbTheme;
     if (!theme || !MB_THEMES[theme]) return;
     const t = MB_THEMES[theme];
@@ -955,11 +966,13 @@
       if (token !== mbSeq) return;
       if (mbLayer && pxMap) pxMap.removeLayer(mbLayer);
       mbLayer = L.tileLayer(url, {
-        opacity: t.opacity,
+        opacity: state.mbOpacity,
         maxZoom: 18,
         attribution: "MapBiomas",
       });
       mbLayer.addTo(pxMap);
+      mbLayer.on("load", applyMbClip);
+      setTimeout(applyMbClip, 30);
     } catch (e) {
       console.warn("MapBiomas:", e);
     }
@@ -996,7 +1009,35 @@
         renderInspector();
       });
     }
-    updateMapBiomasLink();
+    const op = $("#pxMbOpacity");
+    const opVal = $("#pxMbOpacityVal");
+    if (op) {
+      op.value = String(Math.round(state.mbOpacity * 100));
+      if (opVal) opVal.textContent = op.value + "%";
+      op.addEventListener("input", (e) => {
+        state.mbOpacity = Number(e.target.value) / 100;
+        if (opVal) opVal.textContent = e.target.value + "%";
+        if (mbLayer) mbLayer.setOpacity(state.mbOpacity);
+        const note = $("#pxInspectorNote");
+        if (note) note.innerHTML = note.innerHTML.replace(/opacidade \d+%/, "opacidade " + e.target.value + "%");
+      });
+    }
+    const clip = $("#pxMbClip");
+    if (clip) {
+      clip.checked = !!state.mbClip;
+      clip.addEventListener("change", (e) => {
+        state.mbClip = e.target.checked;
+        applyMbClip();
+        const note = $("#pxInspectorNote");
+        if (note) {
+          note.innerHTML = note.innerHTML.replace(
+            /(recortada no buffer|no mapa todo)/,
+            state.mbClip ? "recortada no buffer" : "no mapa todo"
+          );
+        }
+      });
+    }
+    updateEarthLink();
   }
 
   function currentSource() {
@@ -1099,7 +1140,9 @@
       "Chave: <b>" + esc(e.uf) + " / " + esc(e.tile) + " / linha " + fmt0(e.row) +
       "</b>. COS = 0 é tratado como ausente. A faixa mostra a classe C11 de cada ano. " +
       "Camada MapBiomas: <b>" + esc(themeLabel) + "</b> em " + state.mbYear +
-      "; círculo = buffer de " + state.bufferRadius + " m.";
+      "; opacidade " + Math.round(state.mbOpacity * 100) + "%" +
+      (state.mbClip ? "; recortada no buffer" : "; no mapa todo") +
+      " · círculo = buffer de " + state.bufferRadius + " m.";
   }
   function renderUseStrip(e) {
     const strip = $("#pxUseStrip");
