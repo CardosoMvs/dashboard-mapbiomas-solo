@@ -2162,9 +2162,12 @@
     state.tab = tab;
     const ov = $("#overviewApp");
     const px = $("#pixelApp");
+    const tr = $("#trainingApp");
     if (ov) ov.hidden = tab !== "overview";
     if (px) px.hidden = tab !== "pixels";
+    if (tr) tr.hidden = tab !== "training";
     document.body.classList.toggle("pixels", tab === "pixels");
+    document.body.classList.toggle("training", tab === "training");
     $$(".tab-btn").forEach((b) => {
       const on = b.dataset.tab === tab;
       b.classList.toggle("active", on);
@@ -2175,8 +2178,15 @@
       requestAnimationFrame(() => {
         showGuide(state.guide);
       });
+    } else if (tab === "training") {
+      if (location.hash !== "#training") history.replaceState(null, "", "#training");
+      requestAnimationFrame(() => {
+        if (window.TRAINING_APP) window.TRAINING_APP.show();
+      });
     } else {
-      if (location.hash === "#pixels") history.replaceState(null, "", location.pathname + location.search);
+      if (location.hash === "#pixels" || location.hash === "#training") {
+        history.replaceState(null, "", location.pathname + location.search);
+      }
       requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
     }
   }
@@ -2337,6 +2347,7 @@
       if (g && GUIDE_ID[g]) state.guide = g;
     }
     if (requestedAba === "pixels" || location.hash === "#pixels") switchTab("pixels");
+    else if (requestedAba === "training" || location.hash === "#training") switchTab("training");
     else switchTab("overview");
   }
 
