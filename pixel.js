@@ -395,7 +395,7 @@
     return a[i];
   }
 
-  // COS médio por classe/ano a partir dos agregados oficiais (DASH_DATA).
+  // Estoque de COS médio por classe/ano a partir dos agregados oficiais (DASH_DATA).
   // "natural" = Floresta + Formação natural não florestal; "anthropic" =
   // Agropecuária + Área urbanizada, Mineração, Aquicultura e energia.
   const grupoMap = (P && P.meta && P.meta.grupo_map) || {};
@@ -622,7 +622,7 @@
     let sub;
     if (state.heatDim === "uf") {
       title = effCode === "all"
-        ? "Quando e onde o COS salta — UF × ano"
+        ? "Quando e onde o Estoque de COS dá um salto — UF × ano"
         : "Quando e onde " + usoName(effCode) + " salta — UF × ano";
       sub = "Linha = UF · coluna = ano · cor = métrica escolhida. " +
         (effCode === "all" ? "Todas as classes juntas" : "Classe: " + usoName(effCode)) +
@@ -630,7 +630,7 @@
     } else if (state.heatDim === "classe") {
       if (effCode === "all") {
         title = effUf === "BR"
-          ? "Quando e em qual classe o COS salta — classe × ano"
+          ? "Quando e em qual classe o Estoque de COS dá um salto — classe × ano"
           : "Classes em " + ufName(effUf) + " — classe × ano";
       } else {
         title = "Classe " + usoName(effCode) +
@@ -641,7 +641,7 @@
         ". Inclui referências natural, antrópico e geral.";
     } else {
       title = effCode === "all"
-        ? "Quando e em qual bioma o COS salta — bioma × ano"
+        ? "Quando e em qual bioma o Estoque de COS dá um salto — bioma × ano"
         : "Classe " + usoName(effCode) + " por bioma — bioma × ano";
       sub = "Linha = bioma · coluna = ano · cor = métrica escolhida. Brasil inteiro" +
         (effCode === "all" ? ", todas as classes juntas" : ", classe " + usoName(effCode)) + ".";
@@ -1117,8 +1117,8 @@
     const note = $("#pxEventsBarNote");
     if (note) {
       note.innerHTML = state.eventYear == null
-        ? "Clique num ano para filtrar a tabela; clique de novo para limpar. Ranking ilustrativo: o top-k por UF privilegia os maiores |ΔCOS|, não uma amostra aleatória."
-        : "Ano selecionado: <b>" + state.eventYear + "</b>. Clique no mesmo ano para voltar a todos. Ranking ilustrativo: o top-k por UF privilegia os maiores |ΔCOS|, não uma amostra aleatória.";
+        ? "Clique num ano para filtrar a tabela; clique de novo para limpar. Ranking ilustrativo: o top-k por UF privilegia os maiores |Δ Estoque de COS|, não uma amostra aleatória."
+        : "Ano selecionado: <b>" + state.eventYear + "</b>. Clique no mesmo ano para voltar a todos. Ranking ilustrativo: o top-k por UF privilegia os maiores |Δ Estoque de COS|, não uma amostra aleatória.";
     }
   }
   function renderEventsTable() {
@@ -1139,7 +1139,7 @@
     const shown = Math.min(evs.length, Math.max(1, state.eventLimit));
     const head =
       "<thead><tr><th>UF</th><th>Município</th><th>Ano</th><th>Transição</th>" +
-      "<th class='num'>ΔCOS</th><th>Uso</th></tr></thead>";
+      "<th class='num'>Δ Estoque de COS</th><th>Uso</th></tr></thead>";
     const body = evs
       .slice(0, shown)
       .map(
@@ -1199,14 +1199,14 @@
             return (
               "<b>" + esc(r[3]) + " → " + esc(r[4]) + "</b><br>" +
               "Pixels convertidos: <b>" + fmt0(r[5]) + "</b><br>" +
-              "COS antes: <b>" + fmt2(r[6]) + " t/ha</b><br>" +
-              "COS depois: <b>" + fmt2(r[7]) + " t/ha</b><br>" +
-              "ΔCOS: <b>" + fmtSigned(r[8], 2) + " t/ha</b>"
+              "Estoque de COS antes: <b>" + fmt2(r[6]) + " t/ha</b><br>" +
+              "Estoque de COS depois: <b>" + fmt2(r[7]) + " t/ha</b><br>" +
+              "Δ Estoque de COS: <b>" + fmtSigned(r[8], 2) + " t/ha</b>"
             );
           },
         }),
         grid: { left: 250, right: 40, top: 12, bottom: 38 },
-        xAxis: Object.assign({ type: "value", name: "ΔCOS (t/ha)", nameTextStyle: { color: c.text2 } }, axisRounded(c)),
+        xAxis: Object.assign({ type: "value", name: "Δ Estoque de COS (t/ha)", nameTextStyle: { color: c.text2 } }, axisRounded(c)),
         yAxis: Object.assign(
           { type: "category", inverse: true, data: labels },
           axis(c),
@@ -1237,7 +1237,7 @@
     if (table) {
       const head =
         "<thead><tr><th>De</th><th>Para</th><th class='num'>Pixels</th>" +
-        "<th class='num'>COS antes</th><th class='num'>COS depois</th><th class='num'>ΔCOS</th></tr></thead>";
+        "<th class='num'>Estoque de COS antes</th><th class='num'>Estoque de COS depois</th><th class='num'>Δ Estoque de COS</th></tr></thead>";
       const body = rows
         .slice(0, 30)
         .map(
@@ -1359,14 +1359,14 @@
             return (
               "<b>" + anos[i] + "</b><br>" +
               "Mediana: <b>" + (med[i] == null ? "—" : fmt2(med[i]) + " t/ha") + "</b><br>" +
-              "Séries com COS: <b>" + vals.length + "</b>"
+              "Séries com Estoque de COS: <b>" + vals.length + "</b>"
             );
           },
         }),
         grid: { left: 56, right: 20, top: 18, bottom: 38 },
         xAxis: Object.assign({ type: "category", data: anos, boundaryGap: false }, axis(c)),
         yAxis: Object.assign(
-          { type: "value", name: "COS (t/ha)", nameGap: 12, scale: true, nameTextStyle: { color: c.text2 } },
+          { type: "value", name: "Estoque de COS (t/ha)", nameGap: 12, scale: true, nameTextStyle: { color: c.text2 } },
           axisRounded(c)
         ),
         series,
@@ -1821,7 +1821,7 @@
     }
     const head =
       "<thead><tr><th>UF</th><th>Município</th><th>Ano</th><th>Transição</th>" +
-      "<th class='num'>ΔCOS</th><th>Uso</th></tr></thead>";
+      "<th class='num'>Δ Estoque de COS</th><th>Uso</th></tr></thead>";
     const body = arr
       .slice(0, shown)
       .map(
@@ -1982,7 +1982,7 @@
             const i = ps[0].dataIndex;
             return (
               "<b>" + anos[i] + "</b><br>" +
-              "COS: <b>" + (e.cos[i] > 0 ? fmt2(e.cos[i]) + " t/ha" : "sem dado") + "</b><br>" +
+              "Estoque de COS: <b>" + (e.cos[i] > 0 ? fmt2(e.cos[i]) + " t/ha" : "sem dado") + "</b><br>" +
               "Uso: <b>" + esc(usoName(e.use[i])) + "</b>"
             );
           },
@@ -1990,7 +1990,7 @@
         grid: { left: 56, right: 24, top: 28, bottom: 40 },
         xAxis: Object.assign({ type: "category", data: anos, boundaryGap: false }, axis(c)),
         yAxis: Object.assign(
-          { type: "value", name: "COS (t/ha)", nameGap: 12, scale: true, nameTextStyle: { color: c.text2 } },
+          { type: "value", name: "Estoque de COS (t/ha)", nameGap: 12, scale: true, nameTextStyle: { color: c.text2 } },
           axisRounded(c)
         ),
         series: [
@@ -2016,7 +2016,7 @@
     );
     $("#pxInspectorTitle").textContent = "Série do pixel — " + e.uf + " · " + munName(e.mun);
     $("#pxInspectorSub").innerHTML =
-      "Evento em <b>" + e.ano + "</b>: COS " + fmt2(e.cos_antes) + " → " + fmt2(e.cos_depois) +
+      "Evento em <b>" + e.ano + "</b>: Estoque de COS " + fmt2(e.cos_antes) + " → " + fmt2(e.cos_depois) +
       " t/ha (Δ <b>" + fmtSigned(e.delta) + "</b>) · " +
       esc(usoName(e.de)) + " → " + esc(usoName(e.para)) +
       " · " + (e.mudou_uso ? "com" : "sem") + " mudança de uso";
@@ -2029,7 +2029,7 @@
     const themeLabel = MB_THEMES[state.mbTheme] ? MB_THEMES[state.mbTheme].label : "desligada";
     $("#pxInspectorNote").innerHTML =
       "Chave: <b>" + esc(e.uf) + " / " + esc(e.tile) + " / linha " + fmt0(e.row) +
-      "</b>. COS = 0 é tratado como ausente. A faixa mostra a classe C11 de cada ano. " +
+      "</b>. Estoque de COS = 0 é tratado como ausente. A faixa mostra a classe C11 de cada ano. " +
       "Camada MapBiomas: <b>" + esc(themeLabel) + "</b> em " + state.mbYear +
       "; opacidade " + Math.round(state.mbOpacity * 100) + "%" +
       (state.mbClip ? "; recortada no buffer" : "; no mapa todo") +

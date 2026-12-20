@@ -83,7 +83,7 @@
         <p class="lede">
           Cada pixel de ~30 m dos rasters brutos. Os gráficos agregam os valores brutos
           de uso e cobertura (MapBiomas Coleção 11) e estoque de carbono orgânico do solo
-          (COS; MapBiomas Solo Coleção 4) por UF, bioma, região intermediária, região imediata
+          (Estoque de COS; MapBiomas Solo Coleção 4) por UF, bioma, região intermediária, região imediata
           ou município. Explore a composição, o estoque de COS por classe e as conversões
           entre classes de 1985 a 2025.
         </p>
@@ -100,7 +100,7 @@
     <section class="kpis k6">
       <div class="kpi"><div class="l">Área total</div><div class="v" id="kArea">—</div><div class="s">ha no ano</div></div>
       <div class="kpi kpi-cos"><div class="l">Estoque de COS médio</div><div class="v" id="kCarb">—</div><div class="s">t/ha (0–30 cm)</div></div>
-      <div class="kpi kpi-cos"><div class="l">Massa de COS</div><div class="v" id="kStock">—</div><div class="s" id="kStockUnit">Mt de COS (aprox.)</div></div>
+      <div class="kpi kpi-cos"><div class="l">Estoque total de COS</div><div class="v" id="kStock">—</div><div class="s" id="kStockUnit">Mt de Estoque de COS (aprox.)</div></div>
       <div class="kpi"><div class="l">Pixels</div><div class="v" id="kPix">—</div><div class="s">milhões no ano</div></div>
       <div class="kpi"><div class="l">Municípios</div><div class="v small" id="kMun">—</div><div class="s">com dados no recorte</div></div>
       <div class="kpi"><div class="l">Cobertura</div><div class="v small" id="kCov">—</div><div class="s">do total do Brasil</div></div>
@@ -120,7 +120,7 @@
 
       <section class="card" id="carbono">
         <div class="card-head">
-          <div><h2>Estoque de COS médio por classe e ano</h2><p>COS médio (t/ha) dos pixels com COS válido; todas as classes.</p></div>
+          <div><h2>Estoque de COS médio por classe e ano</h2><p>Estoque de COS médio (t/ha) dos pixels com Estoque de COS válido; todas as classes.</p></div>
           <label class="round-toggle" title="Arredondar os valores exibidos (sem casas decimais)">
             <input type="checkbox" data-round="heat">
             <span>Arredondar</span>
@@ -132,7 +132,7 @@
           <span class="ramp"></span>
           <span id="heatMax">—</span>
           <span class="unit">t/ha</span>
-          <span class="empty"><i></i> sem COS</span>
+          <span class="empty"><i></i> sem Estoque de COS</span>
         </div>
       </section>
 
@@ -189,7 +189,7 @@
           <div class="map-controls">
             <select id="mapMetric">
               <option value="carbono">Estoque de COS médio (t/ha)</option>
-              <option value="estoque">Massa de COS (Mt/Gt)</option>
+              <option value="estoque">Estoque total de COS (Mt/Gt)</option>
               <option value="area">Área (ha)</option>
             </select>
             <select id="mapBase">
@@ -227,7 +227,7 @@
         <select id="pxUf"></select>
       </div>
       <div class="field" id="pxFieldLimiar">
-        <label for="pxLimiar">Limiar de |ΔCOS| (eventos)</label>
+        <label for="pxLimiar">Limiar de |Δ Estoque de COS| (eventos)</label>
         <select id="pxLimiar">
           <option value="3">3 t/ha</option>
           <option value="5" selected>5 t/ha</option>
@@ -241,7 +241,7 @@
       <div class="side-title">Guias</div>
       <div class="guide-list" id="guideList">
         <button class="active" data-guide="inspetor">Inspetor do pixel</button>
-        <button data-guide="diagnostico">Diagnóstico COS</button>
+        <button data-guide="diagnostico">Diagnóstico do Estoque de COS</button>
         <button data-guide="eventos">Mudanças abruptas</button>
         <button data-guide="carbono">Carbono × uso</button>
         <button data-guide="trajetorias">Trajetórias</button>
@@ -263,11 +263,11 @@
   <main class="main">
     <section class="hero pixel-hero">
       <div class="hero-copy">
-        <h1>Análise por <span class="hl">pixel</span> <span class="unit">uso × COS</span></h1>
+        <h1>Análise por <span class="hl">pixel</span> <span class="unit">uso × Estoque de COS</span></h1>
         <p class="lede">
           Trajetórias completas de uso e carbono orgânico do solo, 1985–2025. Esta primeira
           versão usa a amostra de 25% do Brasil (769 tiles) para diagnosticar degraus do produto de
-          COS, localizar mudanças abruptas e abrir a série completa de um pixel.
+          Estoque de COS, localizar mudanças abruptas e abrir a série completa de um pixel.
         </p>
         <div class="badges">
           <span class="badge">1985–2025 · série completa</span>
@@ -281,7 +281,7 @@
     <section class="kpis k4">
       <div class="kpi"><div class="l">Pixels na amostra</div><div class="v" id="pxKPixels">—</div><div class="s">linhas processadas</div></div>
       <div class="kpi"><div class="l">Tiles amostrados</div><div class="v" id="pxKTiles">—</div><div class="s" id="pxKTilesSub">1 por UF</div></div>
-      <div class="kpi"><div class="l">Eventos no ranking</div><div class="v" id="pxKEvents">—</div><div class="s">top-k de |ΔCOS|</div></div>
+      <div class="kpi"><div class="l">Eventos no ranking</div><div class="v" id="pxKEvents">—</div><div class="s">top-k de |Δ Estoque de COS|</div></div>
       <div class="kpi"><div class="l">Séries amostradas</div><div class="v" id="pxKSamples">—</div><div class="s">série completa</div></div>
     </section>
 
@@ -291,7 +291,7 @@
           <div class="card-head">
             <div>
               <h2>O que esta guia responde</h2>
-              <p>Ela mede o comportamento do produto de COS, não pixels isolados. Um pico coletivo costuma indicar atualização de versão/processamento — não mudança ecológica.</p>
+              <p>Ela mede o comportamento do produto de Estoque de COS, não pixels isolados. Um pico coletivo costuma indicar atualização de versão/processamento — não mudança ecológica.</p>
             </div>
           </div>
           <div class="diag-steps">
@@ -303,8 +303,8 @@
               <p>A taxa conta só ganhos (Δ ≥ limiar). Mediana e média assinadas mostram a direção típica; valores negativos = perda.</p></div>
           </div>
           <div class="diag-defs">
-            <span><b>Pixels estáveis</b> mesma classe em t−1 e t, com COS &gt; 0 nos dois anos.</span>
-            <span><b>ΔCOS</b> COS(t) − COS(t−1), em t/ha.</span>
+            <span><b>Pixels estáveis</b> mesma classe em t−1 e t, com Estoque de COS &gt; 0 nos dois anos.</span>
+            <span><b>Δ Estoque de COS</b> Estoque de COS(t) − Estoque de COS(t−1), em t/ha.</span>
             <span><b>Taxa de ganho</b> % desses pixels com Δ ≥ limiar (aumento de estoque).</span>
             <span><b>Limiar de ganho</b> vale para o heatmap, a série anual e a tabela.</span>
           </div>
@@ -326,7 +326,7 @@
         <section class="card">
           <div class="card-head">
             <div>
-              <h2>Nível médio de COS: classe, natural e antrópico</h2>
+              <h2>Nível médio do Estoque de COS: classe, natural e antrópico</h2>
               <p>Contexto: média oficial dos municípios, não o diagnóstico pixel a pixel.</p>
             </div>
             <span class="px-badge" id="pxClassLabel">—</span>
@@ -349,7 +349,7 @@
         <section class="card span2">
           <div class="card-head">
             <div>
-              <h2 id="pxHeatTitle">Quando e onde o COS salta</h2>
+              <h2 id="pxHeatTitle">Quando e onde o Estoque de COS salta</h2>
               <p id="pxHeatSub">Cada linha é uma UF; todas as classes juntas.</p>
             </div>
             <div class="px-heat-controls">
@@ -409,7 +409,7 @@
             </select>
           </div>
           <div class="chart medium" id="pxEventsBar"></div>
-          <div class="px-note" id="pxEventsBarNote">Clique num ano para filtrar a tabela; clique de novo para limpar. Ranking ilustrativo: o top-k por UF privilegia os maiores |ΔCOS|, não uma amostra aleatória.</div>
+          <div class="px-note" id="pxEventsBarNote">Clique num ano para filtrar a tabela; clique de novo para limpar. Ranking ilustrativo: o top-k por UF privilegia os maiores |Δ Estoque de COS|, não uma amostra aleatória.</div>
         </section>
 
         <section class="card">
@@ -434,11 +434,11 @@
       <div class="grid">
         <section class="card">
           <div class="card-head">
-            <div><h2>Transições com COS</h2><p>ΔCOS médio antes/depois da conversão, por par de classes.</p></div>
+            <div><h2>Transições com Estoque de COS</h2><p>Δ Estoque de COS médio antes/depois da conversão, por par de classes.</p></div>
             <select id="pxPeriodo" class="px-select-inline"></select>
           </div>
           <div class="chart medium" id="pxTransitions"></div>
-          <div class="px-note">Amostra de tiles; COS antes/depois usa os anos adjacentes à conversão.</div>
+          <div class="px-note">Amostra de tiles; Estoque de COS antes/depois usa os anos adjacentes à conversão.</div>
         </section>
 
         <section class="card">
@@ -466,7 +466,7 @@
         </section>
 
         <section class="card">
-          <div class="card-head"><div><h2>Séries de COS da amostra</h2><p>Até 80 séries da UF selecionada; linha grossa = mediana.</p></div></div>
+          <div class="card-head"><div><h2>Séries de Estoque de COS da amostra</h2><p>Até 80 séries da UF selecionada; linha grossa = mediana.</p></div></div>
           <div class="chart medium" id="pxSpaghetti"></div>
           <div class="px-note">A amostra não é ponderada; as séries servem para ver a forma das trajetórias.</div>
         </section>
@@ -492,12 +492,12 @@
               <option value="todos">Todos</option>
               <option value="com_uso">Com mudança de uso</option>
               <option value="sem_uso">Sem mudança de uso</option>
-              <option value="positivo">ΔCOS positivo</option>
-              <option value="negativo">ΔCOS negativo</option>
-              <option value="forte">|ΔCOS| ≥ 10 t/ha</option>
+              <option value="positivo">Δ Estoque de COS positivo</option>
+              <option value="negativo">Δ Estoque de COS negativo</option>
+              <option value="forte">|Δ Estoque de COS| ≥ 10 t/ha</option>
             </select></label>
             <label>Ano<select id="pxPickYear"></select></label>
-            <label>|ΔCOS| mínimo<select id="pxPickDelta">
+            <label>|Δ Estoque de COS| mínimo<select id="pxPickDelta">
               <option value="0">Qualquer</option>
               <option value="3">3 t/ha</option>
               <option value="5">5 t/ha</option>
@@ -506,7 +506,7 @@
               <option value="50">50 t/ha</option>
             </select></label>
             <label>Ordenar por<select id="pxPickSort">
-              <option value="delta">|ΔCOS| (maior)</option>
+              <option value="delta">|Δ Estoque de COS| (maior)</option>
               <option value="ano">Ano (recente)</option>
               <option value="mun">Município</option>
             </select></label>
@@ -561,8 +561,8 @@
             <div class="chart medium" id="pxInspectorChart"></div>
           </div>
           <div class="px-map-legend" id="pxMapLegend">
-            <span><i class="dot event-pos"></i> evento com ΔCOS positivo</span>
-            <span><i class="dot event-neg"></i> evento com ΔCOS negativo</span>
+            <span><i class="dot event-pos"></i> evento com Δ Estoque de COS positivo</span>
+            <span><i class="dot event-neg"></i> evento com Δ Estoque de COS negativo</span>
             <span><i class="dot sample"></i> amostra</span>
             <span><i class="dot selected"></i> pixel selecionado</span>
             <span><i class="ring buffer"></i> buffer 150/300/600 m</span>
@@ -591,8 +591,8 @@
         <label for="trAno">Ano da amostra</label>
         <select id="trAno"></select>
       </div>
-      <label class="px-check"><input type="checkbox" id="trOutliers"> Somente COS &gt; 1.000 t/ha</label>
-      <div class="hint">Filtros afetam o mapa, os KPIs e o gráfico. COS observado = carbono_gm2/100.</div>
+      <label class="px-check"><input type="checkbox" id="trOutliers"> Somente Estoque de COS &gt; 1.000 t/ha</label>
+      <div class="hint">Filtros afetam o mapa, os KPIs e o gráfico. Estoque de COS observado = carbono_gm2/100.</div>
     </div>
     <div class="card">
       <div class="side-title">Resumo</div>
@@ -609,28 +609,28 @@
       <div class="hero-copy">
         <h1>Pontos de <span class="hl">treinamento</span> <span class="unit">C4</span></h1>
         <p class="lede">
-          Amostras do matrix de treinamento da Coleção 4, com COS observado, classe LULC no ano
+          Amostras do matrix de treinamento da Coleção 4, com Estoque de COS observado, classe de uso da Coleção 11 do MapBiomas no ano
           da amostra e os valores dos mapas das coleções 1, 2, 2.1, 3 e 4 no mesmo ponto.
           Clique num ponto para ver o perfil completo.
         </p>
         <div class="badges">
           <span class="badge">36.683 amostras</span>
           <span class="badge">1985–2024</span>
-          <span class="badge">COS observado × mapas C1–C4</span>
+          <span class="badge">Estoque de COS observado × mapas C1–C4</span>
         </div>
       </div>
     </section>
 
     <section class="kpis k5">
       <div class="kpi"><div class="l">Amostras</div><div class="v" id="trKTotal">—</div><div class="s">filtro atual</div></div>
-      <div class="kpi"><div class="l">COS &gt; 0</div><div class="v" id="trKPos">—</div><div class="s">com estoque observado</div></div>
-      <div class="kpi"><div class="l">COS = 0</div><div class="v" id="trKZeros">—</div><div class="s">amostras zeradas</div></div>
-      <div class="kpi"><div class="l">COS médio</div><div class="v" id="trKMean">—</div><div class="s">t/ha (COS &gt; 0)</div></div>
-      <div class="kpi"><div class="l">COS máximo</div><div class="v" id="trKMax">—</div><div class="s">t/ha</div></div>
+      <div class="kpi"><div class="l">Estoque de COS &gt; 0</div><div class="v" id="trKPos">—</div><div class="s">com estoque observado</div></div>
+      <div class="kpi"><div class="l">Estoque de COS = 0</div><div class="v" id="trKZeros">—</div><div class="s">amostras zeradas</div></div>
+      <div class="kpi"><div class="l">Estoque de COS médio</div><div class="v" id="trKMean">—</div><div class="s">t/ha (Estoque de COS &gt; 0)</div></div>
+      <div class="kpi"><div class="l">Estoque de COS máximo</div><div class="v" id="trKMax">—</div><div class="s">t/ha</div></div>
     </section>
 
     <div class="grid">
-      <section class="card span2">
+      <section class="card span2 tr-map-card">
         <div class="card-head">
           <div><h2>Mapa dos pontos de treinamento</h2><p>Clique num ponto para abrir as estatísticas da amostra.</p></div>
           <span class="px-badge" id="trMapBadge">—</span>
@@ -641,7 +641,7 @@
             <option value="light">Mapa claro</option>
           </select></label>
           <label>Cor <select id="trColor" class="px-select-inline">
-            <option value="cos" selected>COS</option>
+            <option value="cos" selected>Estoque de COS</option>
             <option value="classe">Classe</option>
           </select></label>
         </div>
@@ -649,28 +649,73 @@
         <div class="px-map-legend" id="trLegend"></div>
       </section>
 
-      <section class="card span2" id="trGeneralCard">
-        <div class="card-head">
-          <div><h2>Estatísticas gerais dos pontos</h2><p>Resumo do filtro atual por uso, estado ou bioma.</p></div>
-          <label class="tr-group-pick">Agrupar por
-            <select id="trGroup">
-              <option value="classe" selected>Usos</option>
-              <option value="uf">Estados</option>
-              <option value="bm">Biomas</option>
-            </select>
-          </label>
-        </div>
-        <div class="chart medium" id="trGroupChart"></div>
-        <div class="px-note" id="trGeneralStats"></div>
-      </section>
-
       <section class="card span2" id="trPointCard" hidden>
         <div class="card-head">
-          <div><h2>Ponto selecionado</h2><p>Série das coleções, textura, matriz e mapas no ponto.</p></div>
-          <button id="trClear" class="px-btn" type="button">Limpar seleção</button>
+          <div><h2>Ponto selecionado</h2><p>Perfil completo da amostra: série de Estoque de COS, uso por coleção, textura, matriz C4 e comparação com C1, C2 e C3.</p></div>
+          <button id="trClear" class="px-btn" type="button">Voltar aos pontos</button>
         </div>
         <div id="trPoint" class="tr-point"><div class="tr-empty">Nenhum ponto selecionado.</div></div>
       </section>
+
+      <section class="card span2 tr-pre-card" id="trGeneralCard">
+        <div class="card-head tr-pre-head">
+          <div>
+            <div class="tr-eyebrow">Pré-seleção</div>
+            <h2>Estatísticas gerais dos pontos</h2>
+            <p>Explore por uso, bioma, estado, município ou ano. Clique num grupo para filtrar os demais gráficos.</p>
+          </div>
+          <div class="tr-view-block">
+            <span class="tr-view-label">Estilo do gráfico</span>
+            <div class="tr-view-toggle" role="group" aria-label="Estilo do gráfico">
+              <button type="button" class="tr-toggle active" data-chart="bar" aria-pressed="true">Barras</button>
+              <button type="button" class="tr-toggle" data-chart="box" aria-pressed="false">Boxplot</button>
+            </div>
+            <span class="tr-view-hint">Vale para todos os gráficos abaixo.</span>
+          </div>
+        </div>
+        <div class="tr-active-filters" id="trActiveFilters"></div>
+        <div class="tr-stats-strip" id="trGeneralStats"></div>
+        <div class="tr-collection-note">Uso: Coleção 11 do MapBiomas · Estoque de COS observado no ano da amostra.</div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><div><h2>Usos no recorte</h2><p>Clique para filtrar uso.</p></div><div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-export="use" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-export="use" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button><button type="button" class="tr-export-btn" data-edit="use" title="Abrir este gráfico num editor em nova aba">Editar Gráfico</button></div></div>
+        <div class="chart tr-dim-chart" id="trUseChart"></div>
+      </section>
+      <section class="card">
+        <div class="card-head"><div><h2>Biomas no recorte</h2><p>Clique para filtrar bioma.</p></div><div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-export="biome" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-export="biome" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button><button type="button" class="tr-export-btn" data-edit="biome" title="Abrir este gráfico num editor em nova aba">Editar Gráfico</button></div></div>
+        <div class="chart tr-dim-chart" id="trBiomeChart"></div>
+      </section>
+      <section class="card">
+        <div class="card-head"><div><h2>Estados no recorte</h2><p>Clique para filtrar UF.</p></div><div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-export="uf" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-export="uf" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button><button type="button" class="tr-export-btn" data-edit="uf" title="Abrir este gráfico num editor em nova aba">Editar Gráfico</button></div></div>
+        <div class="chart tr-dim-chart" id="trUfChart"></div>
+      </section>
+      <section class="card">
+        <div class="card-head">
+          <div><h2>Municípios no recorte</h2><p id="trMunSub">Top 27 por número de pontos; digite para buscar outro.</p></div>
+          <div class="tr-card-tools">
+            <input id="trMunSearch" class="tr-search" type="search" placeholder="Buscar município…" autocomplete="off">
+            <div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-export="mun" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-export="mun" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button><button type="button" class="tr-export-btn" data-edit="mun" title="Abrir este gráfico num editor em nova aba">Editar Gráfico</button></div>
+          </div>
+        </div>
+        <div class="chart tr-dim-chart" id="trMunChart"></div>
+      </section>
+
+      <section class="card span2">
+        <div class="card-head"><div><h2>Anos no recorte</h2><p>Clique para filtrar o ano da amostra.</p></div><div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-export="year" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-export="year" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button><button type="button" class="tr-export-btn" data-edit="year" title="Abrir este gráfico num editor em nova aba">Editar Gráfico</button></div></div>
+        <div class="chart tr-dim-chart" id="trYearChart"></div>
+        <div class="table-wrap" style="max-height:260px">
+          <table class="px-table" id="trYearTable"></table>
+        </div>
+      </section>
+
+      <section class="card span2">
+        <div class="card-head"><div><h2>Tabela por uso no recorte</h2><p>Valores do recorte filtrado; a linha do uso selecionado fica destacada.</p></div></div>
+        <div class="table-wrap tr-group-table" style="max-height:320px">
+          <table class="px-table" id="trGroupTable"></table>
+        </div>
+      </section>
+
     </div>
   </main>
 </div>
@@ -723,6 +768,8 @@
     return loadScript("training_data.js");
   }).then(function () {
     return loadScript("training.js");
+  }).then(function () {
+    return loadScript("chart_edit_hook.js");
   }).then(function () {
     setTimeout(function () { ov.remove(); }, 300);
   }).catch(function (e) { fail(e && e.message ? e.message : String(e)); });

@@ -1,0 +1,681 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Editor de gráfico</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --surface:#ffffff; --panel:#f7f4f1; --border:#e2ddd8;
+    --text:#191919; --text2:#5f6b76; --brown:#8c3b1e; --grid:#e6eaee;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    background:var(--surface);color:var(--text);display:flex;flex-direction:column;overflow:hidden}
+  header{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+    padding:10px 18px;background:var(--panel);border-bottom:1px solid var(--border);flex:0 0 auto}
+  .head-title{min-width:0}
+  .head-title h1{font-size:15px;margin:0}
+  .head-title p{margin:2px 0 0;font-size:11px;color:var(--text2)}
+  .actions{display:flex;gap:7px;flex-wrap:wrap}
+  button{font:inherit;cursor:pointer}
+  .btn{border:1px solid var(--border);background:var(--surface);color:var(--text);
+    font-size:11.5px;font-weight:650;padding:7px 11px;border-radius:8px}
+  .btn:hover{border-color:var(--brown);color:var(--brown)}
+  .btn.primary{background:var(--brown);border-color:var(--brown);color:#fff}
+  .btn.primary:hover{color:#fff;filter:brightness(1.06)}
+  main{flex:1 1 auto;display:grid;grid-template-columns:350px minmax(0,1fr);min-height:0}
+  aside{overflow:auto;background:var(--panel);border-right:1px solid var(--border);padding:14px}
+  .group{border-top:1px solid var(--border);padding:12px 0 4px}
+  .group:first-child{border-top:0;padding-top:0}
+  .group h2{font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--text2);margin:0 0 8px}
+  label.field{display:block;margin-bottom:9px}
+  label.field span{display:block;font-size:10.5px;font-weight:650;color:var(--text2);margin-bottom:3px}
+  label.field b{color:var(--brown);font-size:10.5px;font-variant-numeric:tabular-nums}
+  input[type="text"],input[type="number"],select{width:100%;font:inherit;font-size:12px;
+    color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:6px 8px}
+  input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--brown);outline-offset:1px}
+  input[type="range"]{width:100%;accent-color:var(--brown);cursor:pointer;margin:2px 0}
+  input[type="range"]:disabled{opacity:.45;cursor:not-allowed}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .check{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--text);margin:6px 0;cursor:pointer}
+  .check input{accent-color:var(--brown)}
+  .series-row{display:grid;grid-template-columns:30px minmax(0,1fr);gap:6px;align-items:center;margin-bottom:5px}
+  .series-row input[type="color"]{width:30px;height:27px;border:1px solid var(--border);border-radius:6px;
+    background:var(--surface);padding:1px;cursor:pointer}
+  .series-name{font-size:11px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .hint{font-size:10px;color:var(--text2);line-height:1.45;margin:6px 0 0}
+  #stage{overflow:auto;padding:18px 20px 26px;min-width:0}
+  #chart{width:100%;min-width:0;max-width:100%}
+  #empty{display:none;margin:60px auto;max-width:520px;text-align:center;color:var(--text2);
+    font-size:13px;line-height:1.6}
+  #empty h1{font-size:18px;color:var(--text);margin:0 0 8px}
+  @media(max-width:920px){
+    body{overflow:auto}
+    main{grid-template-columns:1fr}
+    aside{border-right:0;border-bottom:1px solid var(--border)}
+    #stage{padding:12px}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="head-title">
+    <h1>Editor de gráfico</h1>
+    <p>Personalize textos, eixos, cores, traços e tamanho. As edições ficam só nesta aba.</p>
+  </div>
+  <div class="actions">
+    <button type="button" class="btn" id="reset">Restaurar padrão</button>
+    <button type="button" class="btn" id="csv">Baixar CSV</button>
+    <button type="button" class="btn primary" id="png">Baixar PNG</button>
+  </div>
+</header>
+<main id="app" hidden>
+  <aside>
+    <section class="group">
+      <h2>Textos</h2>
+      <label class="field"><span>Título do gráfico</span><input type="text" id="title" maxlength="140"></label>
+      <label class="field"><span>Subtítulo</span><input type="text" id="subtitle" maxlength="220"></label>
+      <label class="field"><span>Nome do eixo X</span><input type="text" id="xName" maxlength="60"></label>
+      <label class="field"><span>Nome do eixo Y</span><input type="text" id="yName" maxlength="60"></label>
+      <label class="field" id="y2Field"><span>Nome do eixo Y direito</span><input type="text" id="y2Name" maxlength="60"></label>
+    </section>
+
+    <section class="group">
+      <h2>Aparência</h2>
+      <label class="field"><span>Fonte do gráfico</span>
+        <select id="fontFamily">
+          <option value="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">Padrão do sistema</option>
+          <option value="Montserrat, 'Segoe UI', Arial, sans-serif">Montserrat</option>
+          <option value="Arial, Helvetica, sans-serif">Arial</option>
+          <option value="'Segoe UI', Tahoma, sans-serif">Segoe UI</option>
+          <option value="Verdana, Geneva, sans-serif">Verdana</option>
+          <option value="'Trebuchet MS', Helvetica, sans-serif">Trebuchet MS</option>
+          <option value="Georgia, 'Times New Roman', serif">Georgia</option>
+          <option value="'Times New Roman', Times, serif">Times New Roman</option>
+          <option value="'Courier New', Courier, monospace">Courier New</option>
+        </select></label>
+      <label class="field"><span>Tamanho base dos textos <b id="fontSizeVal">10 px</b></span>
+        <input type="range" id="fontSize" min="8" max="20" step="1" value="10"></label>
+      <label class="check"><input type="checkbox" id="titleBold" checked> Título em negrito</label>
+      <label class="check"><input type="checkbox" id="textBold"> Textos, eixos e legenda em negrito</label>
+      <label class="check"><input type="checkbox" id="showLegend" checked> Mostrar legenda</label>
+      <label class="check"><input type="checkbox" id="widthAuto" checked> Largura automática</label>
+      <label class="field"><span>Largura do gráfico <b id="widthVal">automática</b></span>
+        <input type="range" id="chartWidth" min="420" max="1800" step="20" value="1100" disabled></label>
+      <label class="field"><span>Altura do gráfico <b id="heightVal">480 px</b></span>
+        <input type="range" id="chartHeight" min="300" max="2000" step="20" value="480"></label>
+    </section>
+
+    <section class="group" id="strokeGroup">
+      <h2>Traços</h2>
+      <label class="field" id="lineWidthField"><span>Espessura das linhas <b id="lineWidthVal">2 px</b></span>
+        <input type="range" id="lineWidth" min="0" max="8" step="0.5" value="2"></label>
+      <label class="field" id="barWidthField"><span>Espessura das barras <b id="barWidthVal">20 px</b></span>
+        <input type="range" id="barWidth" min="4" max="48" step="1" value="20"></label>
+      <label class="field" id="paletteField"><span>Paleta do mapa de calor</span>
+        <select id="palette"></select></label>
+    </section>
+
+    <section class="group">
+      <h2>Cores</h2>
+      <div id="categoryColors"></div>
+      <div id="seriesColors"></div>
+      <p class="hint" id="colorsHint">Cada série tem um seletor de cor. Em barras com cores por categoria, edite cada categoria abaixo.</p>
+    </section>
+  </aside>
+  <section id="stage"><div id="chart"></div></section>
+</main>
+<div id="empty">
+  <h1>Nenhum gráfico recebido</h1>
+  <p>Esta aba foi aberta sem dados. Volte ao dashboard e clique em <b>Editar Gráfico</b> no gráfico que deseja personalizar.</p>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (s) => document.querySelector(s);
+  const fmt1 = (v) => (v == null || !isFinite(v) ? "" : Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 1 }));
+
+  function readPayload() {
+    if (!location.hash.startsWith("#g=")) return null;
+    try { return JSON.parse(decodeURIComponent(location.hash.slice(3))); }
+    catch (e) { return null; }
+  }
+  const payload = readPayload();
+  if (!payload || !payload.option) { $("#empty").style.display = "block"; return; }
+
+  const theme = payload.theme || {};
+  const root = document.documentElement.style;
+  const setVar = (k, v) => { if (v) root.setProperty(k, v); };
+  setVar("--surface", theme.surface);
+  setVar("--panel", theme.panel);
+  setVar("--border", theme.border);
+  setVar("--text", theme.text);
+  setVar("--text2", theme.text2);
+  setVar("--brown", theme.brown);
+  setVar("--grid", theme.grid);
+  const T = {
+    surface: theme.surface || "#ffffff",
+    text: theme.text || "#191919",
+    text2: theme.text2 || "#5f6b76",
+    grid: theme.grid || "#e6eaee",
+    brown: theme.brown || "#8c3b1e",
+  };
+
+  const PALETTES = [
+    { label: "Estoque de COS (marrom)", colors: ["#fff7bc", "#fee391", "#fec44f", "#fe9929", "#ec7014", "#cc4c02", "#993404"] },
+    { label: "Viridis", colors: ["#440154", "#3b528b", "#21918c", "#5ec962", "#fde725"] },
+    { label: "Azul", colors: ["#f7fbff", "#c6dbef", "#6baed6", "#2171b5", "#08306b"] },
+    { label: "Vermelho–amarelo", colors: ["#ffffcc", "#ffeda0", "#feb24c", "#f03b20", "#bd0026"] },
+    { label: "Verde–marrom", colors: ["#f0f9e8", "#bae4bc", "#7bccc4", "#43a2ca", "#0868ac"] },
+  ];
+
+  function toHex(v) {
+    const s = String(v == null ? "" : v).trim();
+    if (/^#[0-9a-f]{6}$/i.test(s)) return s;
+    const m = /^rgba?\(\s*(\d+)\s*[,\s]\s*(\d+)\s*[,\s]\s*(\d+)/i.exec(s);
+    if (!m) return "";
+    return "#" + [1, 2, 3].map((i) => Math.max(0, Math.min(255, Number(m[i]))).toString(16).padStart(2, "0")).join("");
+  }
+
+  const DEFAULT_FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+  const defaults = JSON.parse(JSON.stringify(payload.option));
+  const base = payload.option;
+  const xAxes = base.xAxis ? (Array.isArray(base.xAxis) ? base.xAxis : [base.xAxis]) : [];
+  const yAxes = base.yAxis ? (Array.isArray(base.yAxis) ? base.yAxis : [base.yAxis]) : [];
+  const seriesBase = base.series || [];
+  const types = new Set(seriesBase.map((s) => s.type));
+  const hasLine = types.has("line");
+  const hasBar = types.has("bar");
+  const hasHeatmap = types.has("heatmap");
+  const paletteList = base.color || ["#5470c6", "#91cc75", "#fac858", "#ee6666", "#73c0de", "#3ba272", "#fc8452", "#9a60b4", "#ea7ccc"];
+
+  const state = {
+    title: payload.title || "",
+    subtitle: payload.subtitle || "",
+    xName: (xAxes[0] && xAxes[0].name) || "",
+    yName: (yAxes[0] && yAxes[0].name) || "",
+    y2Name: yAxes[1] ? (yAxes[1].name || "") : null,
+    fontFamily: DEFAULT_FONT,
+    fontSize: 10,
+    titleBold: true,
+    textBold: false,
+    showLegend: !!(base.legend && base.legend[0] && base.legend[0].show !== false),
+    widthAuto: true,
+    chartWidth: null,
+    chartHeight: Math.max(300, Math.min(2000, Math.round(payload.height || 480))),
+    lineWidth: 2,
+    barWidth: 20,
+    palette: 0,
+    categories: [],
+    series: seriesBase.map((s, i) => {
+      let col = "";
+      if (s.itemStyle && typeof s.itemStyle.color === "string") col = s.itemStyle.color;
+      if (!col && s.lineStyle && typeof s.lineStyle.color === "string") col = s.lineStyle.color;
+      if (!col && s.areaStyle && typeof s.areaStyle.color === "string") col = s.areaStyle.color;
+      if (!col) col = paletteList[i % paletteList.length];
+      return { name: s.name || ("Série " + (i + 1)), color: toHex(col) || "#8c3b1e" };
+    }),
+  };
+  // Barras com uma cor por categoria: edita-se cada categoria, não a série.
+  const catAxisInfo = (() => {
+    if (seriesBase.length !== 1 || seriesBase[0].type !== "bar") return null;
+    const data = seriesBase[0].data || [];
+    if (!data.some((d) => d && d.itemStyle && d.itemStyle.color)) return null;
+    if (xAxes[0] && xAxes[0].type === "category") {
+      return { axis: "x", labels: xAxes[0].data || [] };
+    }
+    if (yAxes[0] && yAxes[0].type === "category") {
+      return { axis: "y", labels: yAxes[0].data || [] };
+    }
+    return null;
+  })();
+  if (catAxisInfo) {
+    const data = seriesBase[0].data || [];
+    state.categories = data.map((d, i) => ({
+      label: String(catAxisInfo.labels[i] != null ? catAxisInfo.labels[i] : "Item " + (i + 1)),
+      color: toHex(d && d.itemStyle && d.itemStyle.color) || toHex(paletteList[i % paletteList.length]) || "#8c3b1e",
+    }));
+  }
+
+  // Linha mais comum entre as séries (para o controle de espessura).
+  const firstLine = seriesBase.find((s) => s.type === "line");
+  if (firstLine && firstLine.lineStyle && isFinite(firstLine.lineStyle.width)) {
+    state.lineWidth = Number(firstLine.lineStyle.width);
+  }
+  const firstBar = seriesBase.find((s) => s.type === "bar");
+  if (firstBar && isFinite(firstBar.barMaxWidth)) state.barWidth = Number(firstBar.barMaxWidth);
+
+  // Paleta atual do heatmap, se reconhecível.
+  if (hasHeatmap && base.visualMap && base.visualMap[0] && base.visualMap[0].inRange) {
+    const cur = (base.visualMap[0].inRange.color || []).join("|");
+    const idx = PALETTES.findIndex((p) => p.colors.join("|") === cur);
+    if (idx >= 0) state.palette = idx;
+  }
+  const defaultPalette = state.palette;
+
+  const fileBase = payload.fileBase || "grafico";
+  $("#app").hidden = false;
+  document.title = (state.title || "Gráfico") + " — Editor";
+  const chartEl = $("#chart");
+  const chart = echarts.init(chartEl, null, { renderer: "canvas" });
+
+  const clone = (v) => JSON.parse(JSON.stringify(v));
+  const axisList = (a) => (a ? (Array.isArray(a) ? a : [a]) : []);
+
+  function buildOption() {
+    const o = clone(base);
+    o.backgroundColor = T.surface;
+    o.textStyle = Object.assign({}, o.textStyle, {
+      fontFamily: state.fontFamily, fontSize: state.fontSize, color: T.text,
+    });
+    const weight = state.textBold ? "bold" : "normal";
+
+    // Título/subtítulo.
+    const tf = state.fontSize + 7;
+    const sf = Math.max(8, state.fontSize);
+    const title = {
+      text: state.title,
+      subtext: state.subtitle,
+      left: 2, top: 2, itemGap: 6,
+      textStyle: { color: T.text, fontSize: tf, fontWeight: state.titleBold ? "bold" : "normal", fontFamily: state.fontFamily },
+      subtextStyle: { color: T.text2, fontSize: sf, fontWeight: weight, fontFamily: state.fontFamily },
+    };
+    o.title = [title];
+
+    // Reserva espaço para o título no topo da grade.
+    const titleH = Math.ceil(2 + tf * 1.25 + 6 + (state.subtitle ? sf * 1.3 : 0) + 16);
+    const grids = axisList(o.grid);
+    if (grids.length) {
+      grids.forEach((g) => {
+        g.top = Math.max(Number(g.top) || 0, titleH);
+      });
+      o.grid = grids;
+    } else {
+      o.grid = { top: titleH };
+    }
+
+    // Eixos.
+    const xa = axisList(o.xAxis);
+    const ya = axisList(o.yAxis);
+    xa.forEach((a) => {
+      a.axisLabel = Object.assign({}, a.axisLabel, {
+        color: T.text2, fontSize: state.fontSize, fontWeight: weight, fontFamily: state.fontFamily,
+      });
+      a.nameTextStyle = Object.assign({}, a.nameTextStyle, {
+        color: T.text2, fontSize: state.fontSize, fontWeight: weight, fontFamily: state.fontFamily,
+      });
+    });
+    ya.forEach((a) => {
+      a.axisLabel = Object.assign({}, a.axisLabel, {
+        color: T.text2, fontSize: state.fontSize, fontWeight: weight, fontFamily: state.fontFamily,
+      });
+      a.nameTextStyle = Object.assign({}, a.nameTextStyle, {
+        color: T.text2, fontSize: state.fontSize, fontWeight: weight, fontFamily: state.fontFamily,
+      });
+    });
+    if (xa[0]) xa[0].name = state.xName;
+    if (ya[0]) ya[0].name = state.yName;
+    if (ya[1] && state.y2Name != null) ya[1].name = state.y2Name;
+
+    // Legenda.
+    const legs = axisList(o.legend);
+    const leg = legs[0] || {};
+    leg.show = state.showLegend;
+    leg.textStyle = Object.assign({}, leg.textStyle, {
+      color: T.text2, fontSize: state.fontSize, fontWeight: weight, fontFamily: state.fontFamily,
+    });
+    o.legend = [leg];
+
+    // Séries.
+    const series = o.series || [];
+    const hasCats = state.categories.length > 0 && series.length === 1;
+    series.forEach((s, i) => {
+      if (hasCats && s.type === "bar") {
+        if (Array.isArray(s.data)) {
+          s.data.forEach((d, di) => {
+            if (d && typeof d === "object" && !Array.isArray(d) && state.categories[di]) {
+              d.itemStyle = Object.assign({}, d.itemStyle, { color: state.categories[di].color });
+            }
+          });
+        }
+      } else {
+        const col = state.series[i] ? state.series[i].color : T.brown;
+        if (s.type !== "heatmap") {
+          s.itemStyle = Object.assign({}, s.itemStyle, { color: col });
+          if (s.type === "line") {
+            s.lineStyle = Object.assign({}, s.lineStyle, { color: col, width: state.lineWidth });
+            if (s.areaStyle) s.areaStyle = Object.assign({}, s.areaStyle, { color: col });
+          }
+          if (Array.isArray(s.data)) {
+            s.data.forEach((d) => {
+              if (d && typeof d === "object" && !Array.isArray(d)) {
+                d.itemStyle = Object.assign({}, d.itemStyle, { color: col });
+              }
+            });
+          }
+        }
+        if (s.type === "bar") s.barMaxWidth = state.barWidth;
+      }
+      if (s.type === "bar" && hasCats) s.barMaxWidth = state.barWidth;
+    });
+
+    if (hasCats && catAxisInfo) {
+      const axisArr = catAxisInfo.axis === "x" ? xa : ya;
+      if (axisArr[0]) axisArr[0].data = state.categories.map((c) => c.label);
+    }
+
+    // Mapa de calor.
+    if (hasHeatmap) {
+      const vm = axisList(o.visualMap);
+      if (vm[0]) {
+        vm[0].inRange = Object.assign({}, vm[0].inRange, { color: PALETTES[state.palette].colors });
+        vm[0].textStyle = Object.assign({}, vm[0].textStyle, {
+          color: T.text2, fontSize: state.fontSize, fontWeight: weight, fontFamily: state.fontFamily,
+        });
+        o.visualMap = vm;
+      }
+    }
+    o.animation = true;
+    return o;
+  }
+
+  function render() {
+    if (state.widthAuto || !state.chartWidth) chartEl.style.width = "100%";
+    else chartEl.style.width = Math.round(state.chartWidth) + "px";
+    const w = chartEl.clientWidth || 600;
+    const h = Math.max(300, Math.min(2000, Math.round(state.chartHeight)));
+    chartEl.style.height = h + "px";
+    if (chart.getWidth() !== w || chart.getHeight() !== h) chart.resize({ width: w, height: h });
+    chart.setOption(buildOption(), true);
+  }
+
+  function downloadBlob(name, blob) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click();
+    window.setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1000);
+  }
+
+  function csvField(v) {
+    const s = String(v == null ? "" : v);
+    return /[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  const csvNum = (v) => (v == null || v === "" || !isFinite(v) ? "" : Number(v).toFixed(2).replace(".", ","));
+
+  function exportCsv() {
+    const o = buildOption();
+    const xs = axisList(o.xAxis);
+    const ys = axisList(o.yAxis);
+    const x0 = xs[0] || {};
+    const y0 = ys[0] || {};
+    const series = o.series || [];
+    const lines = [
+      "# Editor de gráfico — dashboard MapBiomas",
+      "# Título: " + state.title,
+      "# Subtítulo: " + state.subtitle,
+      "# Tipo: " + (payload.chartType || (series[0] && series[0].type) || ""),
+      "# Gerado em: " + new Date().toLocaleString("pt-BR"),
+    ];
+    let header = [];
+    let rows = [];
+
+    if (series[0] && series[0].type === "heatmap") {
+      const xd = x0.data || [];
+      const yd = y0.data || [];
+      header = [x0.name || "x", y0.name || "y", "valor"];
+      (series[0].data || []).forEach((d) => {
+        if (!Array.isArray(d)) return;
+        rows.push([xd[d[0]] != null ? xd[d[0]] : d[0], yd[d[1]] != null ? yd[d[1]] : d[1], csvNum(d[2])]);
+      });
+    } else {
+      const cat = x0.type === "category" ? x0 : y0.type === "category" ? y0 : null;
+      if (cat) {
+        header = ["categoria"].concat(series.map((s, i) => s.name || ("Série " + (i + 1))));
+        (cat.data || []).forEach((c, i) => {
+          rows.push([c].concat(series.map((s) => {
+            const d = (s.data || [])[i];
+            if (d && typeof d === "object" && !Array.isArray(d)) return csvNum(d.value);
+            if (Array.isArray(d)) return csvNum(d[d.length - 1]);
+            return csvNum(d);
+          })));
+        });
+      } else if (series[0] && series[0].type === "scatter") {
+        header = ["série", "x", "y"];
+        series.forEach((s, si) => {
+          (s.data || []).forEach((d) => {
+            if (Array.isArray(d)) rows.push([s.name || ("Série " + (si + 1)), csvNum(d[0]), csvNum(d[1])]);
+            else if (d && typeof d === "object" && Array.isArray(d.value)) {
+              rows.push([s.name || ("Série " + (si + 1)), csvNum(d.value[0]), csvNum(d.value[1])]);
+            }
+          });
+        });
+      } else {
+        header = ["série", "índice", "valor"];
+        series.forEach((s) => {
+          (s.data || []).forEach((d, i) => {
+            const v = d && typeof d === "object" && !Array.isArray(d) ? d.value : d;
+            rows.push([s.name || "", i + 1, csvNum(v)]);
+          });
+        });
+      }
+    }
+    lines.push(header.map(csvField).join(";"));
+    rows.forEach((r) => lines.push(r.map(csvField).join(";")));
+    downloadBlob(fileBase + "_editado.csv",
+      new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+  }
+
+  function waitForMontserrat(cb) {
+    if (!(document.fonts && document.fonts.load)) { cb(); return; }
+    Promise.all([
+      document.fonts.load("400 16px Montserrat"),
+      document.fonts.load("700 16px Montserrat"),
+    ]).then(cb, cb);
+  }
+
+  function exportPng() {
+    const go = () => {
+      const url = chart.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: T.surface });
+      const a = document.createElement("a");
+      a.href = url; a.download = fileBase + "_editado.png";
+      document.body.appendChild(a); a.click(); a.remove();
+    };
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(go, go);
+    else go();
+  }
+
+  function buildCategoryColors() {
+    const box = $("#categoryColors");
+    box.innerHTML = "";
+    if (!state.categories.length) { box.style.display = "none"; return; }
+    box.style.display = "block";
+    state.categories.forEach((c, i) => {
+      const row = document.createElement("div");
+      row.className = "series-row";
+      const color = document.createElement("input");
+      color.type = "color";
+      color.value = c.color;
+      color.dataset.i = String(i);
+      color.className = "cat-color";
+      const name = document.createElement("input");
+      name.type = "text";
+      name.value = c.label;
+      name.maxLength = 80;
+      name.dataset.i = String(i);
+      name.className = "cat-name";
+      name.title = "Nome exibido para esta categoria";
+      row.appendChild(color);
+      row.appendChild(name);
+      box.appendChild(row);
+    });
+  }
+
+  function buildSeriesColors() {
+    const box = $("#seriesColors");
+    box.innerHTML = "";
+    state.series.forEach((s, i) => {
+      const row = document.createElement("div");
+      row.className = "series-row";
+      const color = document.createElement("input");
+      color.type = "color";
+      color.value = s.color;
+      color.dataset.i = String(i);
+      const name = document.createElement("span");
+      name.className = "series-name";
+      name.textContent = s.name;
+      name.title = s.name;
+      row.appendChild(color);
+      row.appendChild(name);
+      box.appendChild(row);
+    });
+    if (!state.series.length) box.innerHTML = '<div class="hint">Este gráfico não tem séries coloríveis.</div>';
+  }
+
+  const FONT_SIZES = {
+    titleBold: (on) => { state.titleBold = on; },
+    textBold: (on) => { state.textBold = on; },
+  };
+
+  function syncInputs() {
+    $("#title").value = state.title;
+    $("#subtitle").value = state.subtitle;
+    $("#xName").value = state.xName;
+    $("#yName").value = state.yName;
+    $("#y2Field").style.display = state.y2Name == null ? "none" : "block";
+    if (state.y2Name != null) $("#y2Name").value = state.y2Name;
+    $("#fontFamily").value = state.fontFamily;
+    $("#fontSize").value = state.fontSize;
+    $("#fontSizeVal").textContent = state.fontSize + " px";
+    $("#titleBold").checked = state.titleBold;
+    $("#textBold").checked = state.textBold;
+    $("#showLegend").checked = state.showLegend;
+    $("#widthAuto").checked = state.widthAuto;
+    $("#chartWidth").disabled = state.widthAuto;
+    if (state.widthAuto || !state.chartWidth) $("#widthVal").textContent = "automática";
+    else {
+      $("#chartWidth").value = Math.round(state.chartWidth);
+      $("#widthVal").textContent = Math.round(state.chartWidth) + " px";
+    }
+    $("#chartHeight").value = state.chartHeight;
+    $("#heightVal").textContent = Math.round(state.chartHeight) + " px";
+    $("#lineWidthField").style.display = hasLine ? "block" : "none";
+    $("#lineWidth").value = state.lineWidth;
+    $("#lineWidthVal").textContent = state.lineWidth + " px";
+    $("#barWidthField").style.display = hasBar ? "block" : "none";
+    $("#barWidth").value = state.barWidth;
+    $("#barWidthVal").textContent = state.barWidth + " px";
+    $("#paletteField").style.display = hasHeatmap ? "block" : "none";
+    if (hasHeatmap) $("#palette").value = String(state.palette);
+    const hasCats = state.categories.length > 0;
+    $("#categoryColors").style.display = hasCats ? "block" : "none";
+    $("#seriesColors").style.display = hasCats ? "none" : "block";
+    $("#colorsHint").textContent = hasCats
+      ? "Cada barra tem cor e nome próprios; as edições valem para este gráfico."
+      : "Cada série tem um seletor de cor.";
+    $("#strokeGroup").style.display = (hasLine || hasBar || hasHeatmap) ? "block" : "none";
+  }
+
+  function buildPaletteSelect() {
+    const sel = $("#palette");
+    sel.innerHTML = PALETTES.map((p, i) => "<option value='" + i + "'>" + p.label + "</option>").join("");
+  }
+
+  function bind() {
+    $("#title").addEventListener("input", (e) => { state.title = e.target.value; document.title = (state.title || "Gráfico") + " — Editor"; render(); });
+    $("#subtitle").addEventListener("input", (e) => { state.subtitle = e.target.value; render(); });
+    $("#xName").addEventListener("input", (e) => { state.xName = e.target.value; render(); });
+    $("#yName").addEventListener("input", (e) => { state.yName = e.target.value; render(); });
+    $("#y2Name").addEventListener("input", (e) => { state.y2Name = e.target.value; render(); });
+    $("#fontFamily").addEventListener("change", (e) => {
+      state.fontFamily = e.target.value;
+      if (state.fontFamily.indexOf("Montserrat") === 0) waitForMontserrat(render);
+      else render();
+    });
+    $("#fontSize").addEventListener("input", (e) => { state.fontSize = Number(e.target.value); $("#fontSizeVal").textContent = state.fontSize + " px"; render(); });
+    $("#titleBold").addEventListener("change", (e) => { state.titleBold = e.target.checked; render(); });
+    $("#textBold").addEventListener("change", (e) => { state.textBold = e.target.checked; render(); });
+    $("#showLegend").addEventListener("change", (e) => { state.showLegend = e.target.checked; render(); });
+    $("#widthAuto").addEventListener("change", (e) => {
+      state.widthAuto = e.target.checked;
+      if (!state.widthAuto) state.chartWidth = Math.round(chartEl.getBoundingClientRect().width);
+      syncInputs(); render();
+    });
+    $("#chartWidth").addEventListener("input", (e) => {
+      state.widthAuto = false;
+      state.chartWidth = Number(e.target.value);
+      syncInputs(); render();
+    });
+    $("#chartHeight").addEventListener("input", (e) => { state.chartHeight = Number(e.target.value); $("#heightVal").textContent = state.chartHeight + " px"; render(); });
+    $("#lineWidth").addEventListener("input", (e) => { state.lineWidth = Number(e.target.value); $("#lineWidthVal").textContent = state.lineWidth + " px"; render(); });
+    $("#barWidth").addEventListener("input", (e) => { state.barWidth = Number(e.target.value); $("#barWidthVal").textContent = state.barWidth + " px"; render(); });
+    $("#palette").addEventListener("change", (e) => { state.palette = Number(e.target.value); render(); });
+    $("#categoryColors").addEventListener("input", (e) => {
+      const i = Number(e.target.dataset.i);
+      const c = state.categories[i];
+      if (!c) return;
+      if (e.target.classList.contains("cat-color")) c.color = e.target.value;
+      else if (e.target.classList.contains("cat-name")) c.label = e.target.value;
+      render();
+    });
+    $("#seriesColors").addEventListener("input", (e) => {
+      const i = Number(e.target.dataset.i);
+      if (state.series[i]) { state.series[i].color = e.target.value; render(); }
+    });
+    $("#csv").addEventListener("click", exportCsv);
+    $("#png").addEventListener("click", exportPng);
+    $("#reset").addEventListener("click", () => {
+      state.title = payload.title || "";
+      state.subtitle = payload.subtitle || "";
+      state.xName = (xAxes[0] && xAxes[0].name) || "";
+      state.yName = (yAxes[0] && yAxes[0].name) || "";
+      state.y2Name = yAxes[1] ? (yAxes[1].name || "") : null;
+      state.fontFamily = DEFAULT_FONT;
+      state.fontSize = 10;
+      state.titleBold = true;
+      state.textBold = false;
+      state.showLegend = !!(base.legend && base.legend[0] && base.legend[0].show !== false);
+      state.widthAuto = true;
+      state.chartWidth = null;
+      state.chartHeight = Math.max(300, Math.min(2000, Math.round(payload.height || 480)));
+      state.lineWidth = firstLine && firstLine.lineStyle && isFinite(firstLine.lineStyle.width) ? Number(firstLine.lineStyle.width) : 2;
+      state.barWidth = firstBar && isFinite(firstBar.barMaxWidth) ? Number(firstBar.barMaxWidth) : 20;
+      state.palette = defaultPalette;
+      state.series = seriesBase.map((s, i) => {
+        let col = "";
+        if (s.itemStyle && typeof s.itemStyle.color === "string") col = s.itemStyle.color;
+        if (!col && s.lineStyle && typeof s.lineStyle.color === "string") col = s.lineStyle.color;
+        if (!col) col = paletteList[i % paletteList.length];
+        return { name: s.name || ("Série " + (i + 1)), color: toHex(col) || "#8c3b1e" };
+      });
+      state.categories = catAxisInfo ? (seriesBase[0].data || []).map((d, i) => ({
+        label: String(catAxisInfo.labels[i] != null ? catAxisInfo.labels[i] : "Item " + (i + 1)),
+        color: toHex(d && d.itemStyle && d.itemStyle.color) || toHex(paletteList[i % paletteList.length]) || "#8c3b1e",
+      })) : [];
+      buildCategoryColors(); buildSeriesColors(); syncInputs(); render();
+    });
+    window.addEventListener("resize", () => { chart.resize(); render(); });
+  }
+
+  if (document.fonts && document.fonts.load) {
+    document.fonts.load("400 16px Montserrat").catch(() => {});
+    document.fonts.load("700 16px Montserrat").catch(() => {});
+  }
+  buildPaletteSelect();
+  buildCategoryColors();
+  buildSeriesColors();
+  syncInputs();
+  bind();
+  render();
+})();
+</script>
+</body>
+</html>

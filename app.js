@@ -314,7 +314,7 @@
     const st = totStockT(agg, yi);
     const si = stockInfo(st);
     $("#kStock").textContent = sem ? "—" : si.num;
-    $("#kStockUnit").textContent = (sem ? "Mt" : si.unit) + " de COS (aprox.)";
+    $("#kStockUnit").textContent = (sem ? "Mt" : si.unit) + " de Estoque de COS (aprox.)";
     $("#kPix").textContent = sem ? "—" : fmt1(totPixels(agg, yi) / 1e6);
     const selN = selecionados().length;
     $("#kMun").textContent = S.nivel === "bioma" ? "—" : fmt0(agg.presentes) + " / " + fmt0(selN);
@@ -534,7 +534,7 @@
     const sub = $("#scatterSub");
     if (sub) {
       sub.innerHTML = todos
-        ? "Média de 1985 a 2025 · <b>●</b> mapa: COS médio dos pixels válidos · " +
+        ? "Média de 1985 a 2025 · <b>●</b> mapa: Estoque de COS médio dos pixels válidos · " +
           "<b>○</b> treinamento (todos os anos) · X = área média anual."
         : "Ano: <b>" + S.ano + "</b> · <b>●</b> média do mapa no ano · " +
           "<b>○</b> média do treinamento (todos os anos; não usa o ano do gráfico).";
@@ -616,9 +616,9 @@
               return (
                 "<b>" + esc(p.name) + "</b><br>" +
                 "Área" + (todos ? " média anual" : "") + ": <b>" + fmtVal(p.value[0], 2, rnd) + " ha</b><br>" +
-                "COS médio (treinamento): <b>" + fmtVal(p.value[1], 1, rnd) + " t/ha</b><br>" +
+                "Estoque de COS médio (treinamento): <b>" + fmtVal(p.value[1], 1, rnd) + " t/ha</b><br>" +
                 "n = <b>" + fmt0(p.data.n) + "</b> pontos" +
-                (p.data.zeros ? " (" + fmt0(p.data.zeros) + " com COS 0 ignorados)" : "") +
+                (p.data.zeros ? " (" + fmt0(p.data.zeros) + " com Estoque de COS 0 ignorados)" : "") +
                 "<br><i>todos os anos" +
                 (todos ? " (X = área média anual)" : "; não considera o ano do gráfico (X = área da classe no ano)") +
                 "</i>"
@@ -627,9 +627,9 @@
             return (
               "<b>" + esc(p.name) + "</b><br>" +
               "Área" + (todos ? " média anual" : "") + ": <b>" + fmtVal(p.value[0], 2, rnd) + " ha</b><br>" +
-              "COS médio (mapa, " + (todos ? "média 1985–2025" : S.ano) + "): <b>" +
+              "Estoque de COS médio (mapa, " + (todos ? "média 1985–2025" : S.ano) + "): <b>" +
               fmtVal(p.value[1], 1, rnd) + " t/ha</b><br>" +
-              (todos ? "Estoque médio anual" : "Massa de COS") + ": <b>" +
+              (todos ? "Estoque médio anual" : "Estoque total de COS") + ": <b>" +
               stockText(p.data.stock, rnd) + "</b>"
             );
           },
@@ -864,7 +864,7 @@
     const head =
       "<thead><tr>" +
       '<th>Classe</th><th class="num">Área (ha)</th><th class="num">% área</th>' +
-      '<th class="num">COS médio (t/ha)</th><th class="num">Massa de COS (Mt/Gt)</th>' +
+      '<th class="num">Estoque de COS médio (t/ha)</th><th class="num">Estoque total de COS (Mt/Gt)</th>' +
       '<th class="num">Ganho (ha)</th><th class="num">Perda (ha)</th><th class="num">Líquido (ha)</th>' +
       "</tr></thead>";
     const body = rows
@@ -889,7 +889,7 @@
     const [a, b] = S.intervalo.split("-");
     $("#tableNote").textContent =
       "Área e estoque no ano " + S.ano + "; ganho/perda no intervalo " + a + "–" + b +
-      ". Clique numa linha para marcar/desmarcar a classe. Área calibrada pela área oficial do IBGE de cada município; massa de COS aproximada.";
+      ". Clique numa linha para marcar/desmarcar a classe. Área calibrada pela área oficial do IBGE de cada município; estoque total de COS aproximada.";
   }
 
   function renderVisualCharts() {
@@ -930,7 +930,7 @@
   };
 
   function metricLabel(m) {
-    return m === "area" ? "Área" : m === "estoque" ? "Massa de COS" : "Estoque de COS médio";
+    return m === "area" ? "Área" : m === "estoque" ? "Estoque total de COS" : "Estoque de COS médio";
   }
   function fmtMetric(v) {
     if (v == null || !isFinite(v)) return "—";

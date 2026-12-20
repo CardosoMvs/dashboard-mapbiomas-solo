@@ -1,0 +1,831 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Editor de gráfico — Pontos de treinamento</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --surface:#ffffff; --panel:#f7f4f1; --border:#e2ddd8;
+    --text:#191919; --text2:#5f6b76; --brown:#8c3b1e; --brown-soft:#f4e5dc;
+    --grid:#e6eaee;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    background:var(--surface);color:var(--text);display:flex;flex-direction:column;overflow:hidden}
+  header{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+    padding:10px 18px;background:var(--panel);border-bottom:1px solid var(--border);flex:0 0 auto}
+  .head-title{min-width:0}
+  .head-title h1{font-size:15px;margin:0;letter-spacing:.01em}
+  .head-title p{margin:2px 0 0;font-size:11px;color:var(--text2)}
+  .actions{display:flex;gap:7px;flex-wrap:wrap}
+  button{font:inherit;cursor:pointer}
+  .btn{border:1px solid var(--border);background:var(--surface);color:var(--text);
+    font-size:11.5px;font-weight:650;padding:7px 11px;border-radius:8px}
+  .btn:hover{border-color:var(--brown);color:var(--brown)}
+  .btn.primary{background:var(--brown);border-color:var(--brown);color:#fff}
+  .btn.primary:hover{color:#fff;filter:brightness(1.06)}
+  main{flex:1 1 auto;display:grid;grid-template-columns:350px minmax(0,1fr);min-height:0}
+  aside{overflow:auto;background:var(--panel);border-right:1px solid var(--border);padding:14px}
+  .group{border-top:1px solid var(--border);padding:12px 0 4px}
+  .group:first-child{border-top:0;padding-top:0}
+  .group h2{font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--text2);margin:0 0 8px}
+  label.field{display:block;margin-bottom:9px}
+  label.field span{display:block;font-size:10.5px;font-weight:650;color:var(--text2);margin-bottom:3px}
+  input[type="text"],input[type="number"],select{width:100%;font:inherit;font-size:12px;
+    color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:7px;
+    padding:6px 8px}
+  input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--brown);outline-offset:1px}
+  input[type="range"]{width:100%;accent-color:var(--brown);cursor:pointer;margin:2px 0}
+  input[type="range"]:disabled{opacity:.45;cursor:not-allowed}
+  label.field b{color:var(--brown);font-size:10.5px;font-variant-numeric:tabular-nums}
+  .font-field{margin-bottom:9px}
+  .font-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}
+  .font-head>span:first-child{font-size:10.5px;font-weight:650;color:var(--text2)}
+  .font-meta{display:flex;align-items:center;gap:8px}
+  .font-meta b{color:var(--brown);font-size:10.5px;font-variant-numeric:tabular-nums}
+  .bold-toggle{display:inline-flex;align-items:center;gap:3px;font-size:10px;color:var(--text2);cursor:pointer;
+    user-select:none}
+  .bold-toggle input{accent-color:var(--brown);margin:0}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .check{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--text);
+    margin:6px 0;cursor:pointer}
+  .check input{accent-color:var(--brown)}
+  .global-color{display:flex;align-items:center;gap:7px;margin-bottom:8px}
+  .global-color input[type="color"]{width:32px;height:27px;border:1px solid var(--border);
+    border-radius:6px;background:var(--surface);padding:1px}
+  .global-color span{font-size:10.5px;color:var(--text2);flex:1}
+  .cats{display:flex;flex-direction:column;gap:5px;margin-top:6px}
+  .cat{display:grid;grid-template-columns:30px minmax(0,1fr);gap:6px;align-items:center}
+  .cat input[type="color"]{width:30px;height:27px;border:1px solid var(--border);border-radius:6px;
+    background:var(--surface);padding:1px;cursor:pointer}
+  .cat input[type="text"]{font-size:11.5px;padding:5px 7px}
+  .hint{font-size:10px;color:var(--text2);line-height:1.45;margin:6px 0 0}
+  #stage{overflow:auto;padding:18px 20px 26px;min-width:0}
+  #chart{width:100%;min-width:0;max-width:100%}
+  #empty{display:none;margin:60px auto;max-width:520px;text-align:center;color:var(--text2);
+    font-size:13px;line-height:1.6}
+  #empty h1{font-size:18px;color:var(--text);margin:0 0 8px}
+  @media(max-width:920px){
+    body{overflow:auto}
+    main{grid-template-columns:1fr}
+    aside{border-right:0;border-bottom:1px solid var(--border);max-height:none}
+    #stage{padding:12px}
+    #chart{min-width:0}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="head-title">
+    <h1>Editor de gráfico</h1>
+    <p>Personalize textos, eixos, nomes e cores. As edições ficam só nesta aba; o dashboard não muda.</p>
+  </div>
+  <div class="actions">
+    <button type="button" class="btn" id="reset">Restaurar padrão</button>
+    <button type="button" class="btn" id="csv">Baixar CSV</button>
+    <button type="button" class="btn primary" id="png">Baixar PNG</button>
+  </div>
+</header>
+<main id="app" hidden>
+  <aside>
+    <section class="group">
+      <h2>Textos</h2>
+      <label class="field"><span>Título do gráfico</span>
+        <input type="text" id="title" maxlength="120"></label>
+      <label class="field"><span>Subtítulo</span>
+        <input type="text" id="subtitle" maxlength="200"></label>
+      <label class="field"><span>Nome do eixo de valores</span>
+        <input type="text" id="axisName" maxlength="40"></label>
+    </section>
+
+    <section class="group">
+      <h2>Escala e exibição</h2>
+      <div class="row2">
+        <label class="field"><span>Estilo</span>
+          <select id="style">
+            <option value="bar">Barras</option>
+            <option value="box">Boxplot</option>
+          </select></label>
+        <label class="field"><span>Valor das barras</span>
+          <select id="metric">
+            <option value="mean">Média</option>
+            <option value="median">Mediana</option>
+            <option value="min">Mínimo</option>
+            <option value="max">Máximo</option>
+          </select></label>
+      </div>
+      <div class="row2">
+        <label class="field"><span>Mínimo do eixo</span>
+          <input type="number" id="axisMin" step="any" placeholder="automático"></label>
+        <label class="field"><span>Máximo do eixo</span>
+          <input type="number" id="axisMax" step="any" placeholder="automático"></label>
+      </div>
+      <label class="field"><span>Orientação</span>
+        <select id="orientation">
+          <option value="h">Horizontal (barras)</option>
+          <option value="v">Vertical (colunas)</option>
+        </select></label>
+      <label class="field"><span><span id="barWidthLabel">Espessura das colunas</span> <b id="barWidthVal">18 px</b></span>
+        <input type="range" id="barWidth" min="4" max="48" step="1" value="18"></label>
+      <label class="field"><span><span id="gapLabel">Espaçamento entre colunas</span> <b id="gapVal">4 px</b></span>
+        <input type="range" id="gap" min="0" max="40" step="1" value="4"></label>
+      <label class="field"><span>Cantos arredondados <b id="radiusVal">4 px</b></span>
+        <input type="range" id="radius" min="0" max="12" step="1" value="4"></label>
+      <label class="check"><input type="checkbox" id="widthAuto" checked> Largura automática</label>
+      <label class="field"><span>Largura do gráfico <b id="widthVal">automática</b></span>
+        <input type="range" id="chartWidth" min="420" max="1800" step="20" value="1100" disabled></label>
+      <label class="field"><span>Altura do gráfico <b id="heightVal">760 px</b></span>
+        <input type="range" id="chartHeight" min="360" max="2400" step="20" value="760"></label>
+      <label class="check"><input type="checkbox" id="showGrid" checked> Mostrar linhas de grade</label>
+      <label class="check"><input type="checkbox" id="showValues"> Mostrar valores nas barras</label>
+      <label class="check"><input type="checkbox" id="showLabels" checked> Mostrar nomes das categorias</label>
+      <label class="check"><input type="checkbox" id="showN"> Incluir n no nome da categoria</label>
+    </section>
+
+    <section class="group">
+      <h2>Fontes e ênfase</h2>
+      <label class="field"><span>Fonte do gráfico</span>
+        <select id="fontFamily">
+          <option value="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">Padrão do sistema</option>
+          <option value="Montserrat, 'Segoe UI', Arial, sans-serif">Montserrat</option>
+          <option value="Arial, Helvetica, sans-serif">Arial</option>
+          <option value="'Segoe UI', Tahoma, sans-serif">Segoe UI</option>
+          <option value="Verdana, Geneva, sans-serif">Verdana</option>
+          <option value="Tahoma, Verdana, sans-serif">Tahoma</option>
+          <option value="'Trebuchet MS', Helvetica, sans-serif">Trebuchet MS</option>
+          <option value="Calibri, Candara, Segoe, sans-serif">Calibri</option>
+          <option value="Georgia, 'Times New Roman', serif">Georgia</option>
+          <option value="'Times New Roman', Times, serif">Times New Roman</option>
+          <option value="Garamond, Georgia, serif">Garamond</option>
+          <option value="'Courier New', Courier, monospace">Courier New</option>
+        </select></label>
+      <div class="font-field">
+        <div class="font-head"><span>Título</span>
+          <span class="font-meta"><b id="titleFontVal">17 px</b>
+            <label class="bold-toggle"><input type="checkbox" id="titleBold" checked> negrito</label></span></div>
+        <input type="range" id="titleFont" min="12" max="32" step="1" value="17">
+      </div>
+      <div class="font-field">
+        <div class="font-head"><span>Subtítulo</span>
+          <span class="font-meta"><b id="subFontVal">11 px</b>
+            <label class="bold-toggle"><input type="checkbox" id="subBold"> negrito</label></span></div>
+        <input type="range" id="subFont" min="8" max="20" step="1" value="11">
+      </div>
+      <div class="font-field">
+        <div class="font-head"><span>Nomes das categorias</span>
+          <span class="font-meta"><b id="catFontVal">10 px</b>
+            <label class="bold-toggle"><input type="checkbox" id="catBold"> negrito</label></span></div>
+        <input type="range" id="catFont" min="8" max="24" step="1" value="10">
+      </div>
+      <div class="font-field">
+        <div class="font-head"><span>Valores nas barras</span>
+          <span class="font-meta"><b id="valueFontVal">10 px</b>
+            <label class="bold-toggle"><input type="checkbox" id="valueBold"> negrito</label></span></div>
+        <input type="range" id="valueFont" min="8" max="20" step="1" value="10">
+      </div>
+      <div class="font-field">
+        <div class="font-head"><span>Eixo (nome e números)</span>
+          <span class="font-meta"><b id="axisFontVal">10 px</b>
+            <label class="bold-toggle"><input type="checkbox" id="axisBold"> negrito</label></span></div>
+        <input type="range" id="axisFont" min="8" max="18" step="1" value="10">
+      </div>
+    </section>
+
+    <section class="group">
+      <h2>Cores e nomes</h2>
+      <div class="global-color">
+        <input type="color" id="globalColor" value="#8c3b1e" title="Cor a aplicar em todas as categorias">
+        <span>Cor para aplicar em todas</span>
+        <button type="button" class="btn" id="applyAll" style="padding:5px 9px;font-size:10.5px">Aplicar</button>
+      </div>
+      <div class="cats" id="cats"></div>
+      <p class="hint">Cada linha tem um seletor de cor e o nome exibido no gráfico. Só as categorias deste gráfico aparecem aqui.</p>
+    </section>
+  </aside>
+  <section id="stage"><div id="chart"></div></section>
+</main>
+<div id="empty">
+  <h1>Nenhum gráfico recebido</h1>
+  <p>Esta aba foi aberta sem dados. Volte ao dashboard, aba <b>Pontos de treinamento</b>, e clique em <b>Editar</b> no gráfico que deseja personalizar.</p>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (s) => document.querySelector(s);
+  const fmt0 = (v) => (v == null || !isFinite(v) ? "—" : Math.round(v).toLocaleString("pt-BR"));
+  const fmt1 = (v) => (v == null || !isFinite(v) ? "—" : Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 1 }));
+
+  function readPayload() {
+    if (!location.hash.startsWith("#d=")) return null;
+    try {
+      return JSON.parse(decodeURIComponent(location.hash.slice(3)));
+    } catch (e) {
+      return null;
+    }
+  }
+
+  const payload = readPayload();
+  if (!payload || !payload.rows || !payload.rows.length) {
+    $("#empty").style.display = "block";
+    return;
+  }
+
+  const theme = payload.theme || {};
+  const root = document.documentElement.style;
+  const setVar = (name, value) => { if (value) root.setProperty(name, value); };
+  setVar("--surface", theme.surface);
+  setVar("--panel", theme.panel);
+  setVar("--border", theme.border);
+  setVar("--text", theme.text);
+  setVar("--text2", theme.text2);
+  setVar("--brown", theme.brown);
+  setVar("--grid", theme.grid);
+
+  const defaults = JSON.parse(JSON.stringify(payload));
+  const state = {
+    title: payload.title || "Gráfico",
+    subtitle: payload.subtitle || "",
+    axisName: payload.axisName || "t/ha",
+    fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+    style: payload.chartType === "box" ? "box" : "bar",
+    metric: "mean",
+    axisMin: "",
+    axisMax: "",
+    barWidth: 18,
+    gap: 4,
+    radius: 4,
+    vertical: false,
+    widthAuto: true,
+    chartWidth: null,
+    chartHeight: Math.min(2400, Math.max(360, Math.ceil((payload.rows.length * 22 + 126) / 20) * 20)),
+    titleFont: 17, titleBold: true,
+    subFont: 11, subBold: false,
+    catFont: 10, catBold: false,
+    valueFont: 10, valueBold: false,
+    axisFont: 10, axisBold: false,
+    showGrid: true,
+    showValues: false,
+    showLabels: true,
+    showN: false,
+    rows: payload.rows.map((r) => Object.assign({}, r)),
+  };
+  const fileBase = payload.fileBase || "grafico";
+  const T = {
+    surface: theme.surface || "#ffffff",
+    text: theme.text || "#191919",
+    text2: theme.text2 || "#5f6b76",
+    grid: theme.grid || "#e6eaee",
+    brown: theme.brown || "#8c3b1e",
+  };
+
+  $("#app").hidden = false;
+  document.title = state.title + " — Editor";
+
+  const chartEl = $("#chart");
+  const chart = echarts.init(chartEl, null, { renderer: "canvas" });
+
+  function metricLabel() {
+    return { mean: "média", median: "mediana", min: "mínimo", max: "máximo" }[state.metric] || "média";
+  }
+  function labelOf(r) {
+    if (!state.showLabels) return "";
+    return state.showN ? r.label + " (n=" + fmt0(r.n) + ")" : r.label;
+  }
+  function valueOf(r) {
+    if (state.metric === "median") return r.median;
+    if (state.metric === "min") return r.min;
+    if (state.metric === "max") return r.max;
+    return r.mean;
+  }
+  function numOrNull(v) {
+    if (v == null || v === "") return null;
+    const n = Number(v);
+    return isFinite(n) ? n : null;
+  }
+
+  function tooltipHtml(r) {
+    return "<b>" + String(r.label).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])) + "</b><br>" +
+      "n: " + fmt0(r.n) +
+      "<br>mín: " + fmt1(r.min) + " t/ha" +
+      "<br>média: " + fmt1(r.mean) + " t/ha" +
+      "<br>mediana: " + fmt1(r.median) + " t/ha" +
+      "<br>máx: " + fmt1(r.max) + " t/ha";
+  }
+
+  function render() {
+    const labels = state.rows.map(labelOf);
+    const longest = labels.reduce((a, s) => Math.max(a, s.length), 0);
+
+    // Largura: automática (100% da área) ou um valor fixo escolhido.
+    if (state.widthAuto || !state.chartWidth) {
+      chartEl.style.width = "100%";
+    } else {
+      chartEl.style.width = Math.round(state.chartWidth) + "px";
+    }
+    const chartW = chartEl.clientWidth || 600;
+    const chartH = Math.max(360, Math.min(2400, Math.round(state.chartHeight)));
+    chartEl.style.height = chartH + "px";
+    if (chart.getHeight() !== chartH || chart.getWidth() !== chartW) {
+      chart.resize({ width: chartW, height: chartH });
+    }
+
+    const gridTop = Math.max(64, Math.ceil(
+      2 + state.titleFont * 1.25 + 6 +
+      (state.subtitle ? state.subFont * 1.3 : 0) + 16
+    ));
+    const vertical = state.vertical;
+    // Em colunas, nomes longos precisam de inclinação para não se sobrepor.
+    const rotate = vertical &&
+      longest * state.catFont * 0.62 * state.rows.length > chartW - 110 ? 45 : 0;
+    const rightPad = Math.max(
+      state.showValues ? state.valueFont * 5 : 0,
+      state.axisName.length * state.axisFont * 0.62 + 18
+    );
+    const gridLeft = vertical
+      ? Math.max(58, Math.ceil(state.axisFont * 4.4 + 18))
+      : Math.min(420, Math.max(64, Math.ceil(longest * state.catFont * 0.62 + 16)));
+    const gridRight = vertical ? 28 : Math.ceil(rightPad);
+    const gridBottom = vertical
+      ? (rotate ? 96 + Math.ceil(state.catFont * 1.4) : Math.ceil(state.catFont * 2.2 + 24))
+      : 46;
+
+    const valueAxis = {
+      type: "value",
+      name: state.axisName,
+      nameLocation: vertical ? "middle" : "end",
+      nameGap: vertical ? Math.ceil(state.axisFont * 3.4 + 16) : 24,
+      nameRotate: vertical ? 90 : 0,
+      nameTextStyle: {
+        color: T.text2, fontSize: state.axisFont,
+        fontWeight: state.axisBold ? "bold" : "normal",
+        fontFamily: state.fontFamily,
+      },
+      min: numOrNull(state.axisMin),
+      max: numOrNull(state.axisMax),
+      axisLabel: {
+        color: T.text2, fontSize: state.axisFont,
+        fontWeight: state.axisBold ? "bold" : "normal",
+        fontFamily: state.fontFamily,
+      },
+      splitLine: { show: state.showGrid, lineStyle: { color: T.grid } },
+      axisLine: { show: true, lineStyle: { color: T.grid } },
+    };
+    const catAxis = {
+      type: "category",
+      data: labels,
+      inverse: !vertical,
+      axisLabel: {
+        show: state.showLabels,
+        color: T.text2,
+        fontSize: state.catFont,
+        fontWeight: state.catBold ? "bold" : "normal",
+        fontFamily: state.fontFamily,
+        interval: 0,
+        rotate,
+        width: vertical && rotate ? 130 : undefined,
+        overflow: vertical && rotate ? "truncate" : undefined,
+      },
+      axisLine: { lineStyle: { color: T.grid } },
+      axisTick: { show: false },
+    };
+    const xAxis = vertical ? catAxis : valueAxis;
+    const yAxis = vertical ? valueAxis : catAxis;
+    const option = {
+      backgroundColor: T.surface,
+      textStyle: { fontFamily: state.fontFamily, color: T.text },
+      title: {
+        text: state.title,
+        subtext: state.subtitle,
+        left: 2,
+        top: 2,
+        textStyle: {
+          color: T.text, fontSize: state.titleFont,
+          fontWeight: state.titleBold ? "bold" : "normal",
+          fontFamily: state.fontFamily,
+        },
+        subtextStyle: {
+          color: T.text2, fontSize: state.subFont,
+          fontWeight: state.subBold ? "bold" : "normal",
+          fontFamily: state.fontFamily,
+        },
+        itemGap: 6,
+      },
+      grid: { left: gridLeft, right: gridRight, top: gridTop, bottom: gridBottom },
+      tooltip: {
+        trigger: "item",
+        backgroundColor: T.surface,
+        borderColor: T.grid,
+        textStyle: { color: T.text, fontSize: 12, fontFamily: state.fontFamily },
+        formatter: (p) => {
+          const r = state.rows[p.dataIndex];
+          return r ? tooltipHtml(r) : "";
+        },
+      },
+      xAxis,
+      yAxis,
+    };
+
+    if (state.style === "box") {
+      option.series = [{
+        type: "boxplot",
+        data: state.rows.map((r) => ({
+          value: [r.min, r.q1, r.median, r.q3, r.max],
+          itemStyle: { color: r.color, borderColor: r.color, borderWidth: 1.5 },
+        })),
+        boxWidth: [Math.max(2, Math.round(state.barWidth * 0.35)), state.barWidth],
+      }];
+    } else {
+      option.series = [{
+        type: "bar",
+        data: state.rows.map((r) => ({
+          value: valueOf(r),
+          itemStyle: {
+            color: r.color,
+            borderRadius: vertical
+              ? [state.radius, state.radius, 0, 0]
+              : [0, state.radius, state.radius, 0],
+          },
+        })),
+        barMaxWidth: state.barWidth,
+        // 0 faz a barra ocupar toda a banda; barMaxWidth fixa a espessura.
+        // Assim o espaçamento muda sem afinar as colunas.
+        barCategoryGap: 0,
+        label: {
+          show: state.showValues,
+          position: vertical ? "top" : "right",
+          color: T.text,
+          fontSize: state.valueFont,
+          fontWeight: state.valueBold ? "bold" : "normal",
+          fontFamily: state.fontFamily,
+          formatter: (p) => fmt1(p.value),
+        },
+        emphasis: { itemStyle: { shadowBlur: 8, shadowColor: "rgba(0,0,0,.18)" } },
+      }];
+    }
+    chart.setOption(option, true);
+  }
+
+  function downloadBlob(name, blob) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    window.setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1000);
+  }
+
+  function csvField(v) {
+    const s = String(v == null ? "" : v);
+    return /[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  const csvNum = (v) => (v == null || !isFinite(v) ? "" : Number(v).toFixed(2).replace(".", ","));
+
+  function exportCsv() {
+    const lines = [
+      "# Editor de gráfico — Pontos de treinamento (MapBiomas / C4)",
+      "# Título: " + state.title,
+      "# Subtítulo: " + state.subtitle,
+      "# Estilo: " + (state.style === "box" ? "boxplot" : "barras (" + metricLabel() + ")"),
+      "# Eixo de valores: " + state.axisName,
+      "# Gerado em: " + new Date().toLocaleString("pt-BR"),
+      "grupo;n;min;media;mediana;q1;q3;max;cor",
+    ];
+    state.rows.forEach((r) => {
+      lines.push([
+        csvField(r.label), String(r.n), csvNum(r.min), csvNum(r.mean),
+        csvNum(r.median), csvNum(r.q1), csvNum(r.q3), csvNum(r.max), r.color,
+      ].join(";"));
+    });
+    downloadBlob(fileBase + "_editado.csv",
+      new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+  }
+
+  function waitForMontserrat(cb) {
+    if (!(document.fonts && document.fonts.load)) { cb(); return; }
+    Promise.all([
+      document.fonts.load("400 16px Montserrat"),
+      document.fonts.load("700 16px Montserrat"),
+    ]).then(cb, cb);
+  }
+
+  function exportPng() {
+    const go = () => {
+      const url = chart.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: T.surface });
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileBase + "_editado.png";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    };
+    // Garante que a fonte web (Montserrat) esteja pronta antes de rasterizar.
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(go, go);
+    else go();
+  }
+
+  function buildCats() {
+    const box = $("#cats");
+    box.innerHTML = "";
+    state.rows.forEach((r, i) => {
+      const row = document.createElement("div");
+      row.className = "cat";
+      const color = document.createElement("input");
+      color.type = "color";
+      color.value = /^#[0-9a-f]{6}$/i.test(r.color || "") ? r.color : "#8c3b1e";
+      color.title = "Cor de " + r.label;
+      color.dataset.i = String(i);
+      color.className = "cat-color";
+      const name = document.createElement("input");
+      name.type = "text";
+      name.value = r.label;
+      name.maxLength = 80;
+      name.dataset.i = String(i);
+      name.className = "cat-name";
+      name.title = "Nome exibido para esta categoria";
+      row.appendChild(color);
+      row.appendChild(name);
+      box.appendChild(row);
+    });
+  }
+
+  const FONT_KEYS = [
+    ["titleFont", "titleBold", "titleFontVal"],
+    ["subFont", "subBold", "subFontVal"],
+    ["catFont", "catBold", "catFontVal"],
+    ["valueFont", "valueBold", "valueFontVal"],
+    ["axisFont", "axisBold", "axisFontVal"],
+  ];
+  const FONT_DEFAULTS = {
+    titleFont: 17, titleBold: true,
+    subFont: 11, subBold: false,
+    catFont: 10, catBold: false,
+    valueFont: 10, valueBold: false,
+    axisFont: 10, axisBold: false,
+  };
+
+  // Mesma conta usada no render para o topo da grade.
+  function gridTopEstimate() {
+    return Math.max(64, Math.ceil(
+      2 + state.titleFont * 1.25 + 6 +
+      (state.subtitle ? state.subFont * 1.3 : 0) + 16
+    ));
+  }
+
+  function ensureHeight() {
+    if (state.vertical) return;
+    const band = Math.max(state.barWidth + state.gap, state.catFont * 1.6);
+    const need = Math.ceil(
+      (state.rows.length * band + gridTopEstimate() + 46 + 16) / 20
+    ) * 20;
+    const minH = Math.min(2400, Math.max(360, need));
+    if (state.chartHeight < minH) {
+      state.chartHeight = minH;
+      $("#chartHeight").value = minH;
+      $("#heightVal").textContent = minH + " px";
+    }
+  }
+
+  // Espaçamento e espessura definem a altura: banda = coluna + espaço.
+  function applySpacingHeight() {
+    if (state.vertical) return;
+    const need = Math.ceil(
+      (state.rows.length * (state.barWidth + state.gap) + gridTopEstimate() + 46 + 16) / 20
+    ) * 20;
+    state.chartHeight = Math.min(2400, Math.max(360, need));
+    $("#chartHeight").value = state.chartHeight;
+    $("#heightVal").textContent = state.chartHeight + " px";
+  }
+
+  const clampWidth = (w) =>
+    Math.min(1800, Math.max(420, Math.round(w / 20) * 20));
+
+  // Em colunas, a largura é o eixo das categorias: largura = n*(coluna+vão).
+  function widthForGap() {
+    return clampWidth(state.rows.length * (state.barWidth + state.gap) + 90);
+  }
+
+  function syncWidthUi() {
+    $("#widthAuto").checked = state.widthAuto;
+    $("#chartWidth").disabled = state.widthAuto;
+    if (state.widthAuto || !state.chartWidth) {
+      $("#widthVal").textContent = "automática";
+    } else {
+      $("#chartWidth").value = clampWidth(state.chartWidth);
+      $("#widthVal").textContent = Math.round(state.chartWidth) + " px";
+    }
+  }
+
+  function gapFromWidth() {
+    if (state.widthAuto || !state.chartWidth) return;
+    const usable = state.chartWidth - 90;
+    const g = Math.round(usable / state.rows.length - state.barWidth);
+    state.gap = Math.max(0, Math.min(40, g));
+    $("#gap").value = state.gap;
+    $("#gapVal").textContent = state.gap + " px";
+  }
+
+  function syncInputs() {
+    $("#title").value = state.title;
+    $("#subtitle").value = state.subtitle;
+    $("#axisName").value = state.axisName;
+    $("#fontFamily").value = state.fontFamily;
+    $("#orientation").value = state.vertical ? "v" : "h";
+    $("#style").value = state.style;
+    $("#metric").value = state.metric;
+    $("#metric").disabled = state.style === "box";
+    $("#axisMin").value = state.axisMin;
+    $("#axisMax").value = state.axisMax;
+    $("#barWidth").value = state.barWidth;
+    $("#barWidthVal").textContent = state.barWidth + " px";
+    $("#gap").value = state.gap;
+    $("#gapVal").textContent = state.gap + " px";
+    $("#radius").value = state.radius;
+    $("#radiusVal").textContent = state.radius + " px";
+    $("#chartHeight").value = state.chartHeight;
+    $("#heightVal").textContent = Math.round(state.chartHeight) + " px";
+    syncWidthUi();
+    FONT_KEYS.forEach(([font, bold, val]) => {
+      $("#" + font).value = state[font];
+      $("#" + val).textContent = state[font] + " px";
+      $("#" + bold).checked = state[bold];
+    });
+    $("#radius").disabled = state.style === "box";
+    $("#valueFont").disabled = state.style === "box";
+    $("#valueBold").disabled = state.style === "box";
+    $("#barWidthLabel").textContent = state.style === "box" ? "Espessura das caixas" : "Espessura das colunas";
+    $("#gapLabel").textContent = state.style === "box" ? "Espaçamento entre caixas" : "Espaçamento entre colunas";
+    $("#showGrid").checked = state.showGrid;
+    $("#showValues").checked = state.showValues;
+    $("#showLabels").checked = state.showLabels;
+    $("#showN").checked = state.showN;
+  }
+
+  function bind() {
+    $("#title").addEventListener("input", (e) => { state.title = e.target.value; document.title = state.title + " — Editor"; render(); });
+    $("#subtitle").addEventListener("input", (e) => { state.subtitle = e.target.value; render(); });
+    $("#axisName").addEventListener("input", (e) => { state.axisName = e.target.value; render(); });
+    $("#fontFamily").addEventListener("change", (e) => {
+      state.fontFamily = e.target.value;
+      if (state.fontFamily.indexOf("Montserrat") === 0) waitForMontserrat(render);
+      else render();
+    });
+    $("#orientation").addEventListener("change", (e) => {
+      state.vertical = e.target.value === "v";
+      if (state.vertical) {
+        state.widthAuto = false;
+        state.chartWidth = widthForGap();
+        if (state.chartHeight < 480) state.chartHeight = 520;
+      } else {
+        applySpacingHeight();
+      }
+      syncInputs();
+      render();
+    });
+    $("#style").addEventListener("change", (e) => {
+      state.style = e.target.value;
+      syncInputs();
+      render();
+    });
+    $("#metric").addEventListener("change", (e) => { state.metric = e.target.value; render(); });
+    $("#axisMin").addEventListener("input", (e) => { state.axisMin = e.target.value; render(); });
+    $("#axisMax").addEventListener("input", (e) => { state.axisMax = e.target.value; render(); });
+    $("#barWidth").addEventListener("input", (e) => {
+      state.barWidth = Number(e.target.value);
+      $("#barWidthVal").textContent = state.barWidth + " px";
+      if (state.vertical) {
+        if (!state.widthAuto) {
+          state.chartWidth = widthForGap();
+          syncWidthUi();
+        }
+      } else {
+        // Espessura + espaçamento definem a altura: a distância escolhida é real.
+        applySpacingHeight();
+      }
+      render();
+    });
+    $("#gap").addEventListener("input", (e) => {
+      state.gap = Number(e.target.value);
+      $("#gapVal").textContent = state.gap + " px";
+      if (state.vertical) {
+        state.widthAuto = false;
+        state.chartWidth = widthForGap();
+        syncWidthUi();
+      } else {
+        applySpacingHeight();
+      }
+      render();
+    });
+    FONT_KEYS.forEach(([font, bold, val]) => {
+      $("#" + font).addEventListener("input", (e) => {
+        state[font] = Number(e.target.value);
+        $("#" + val).textContent = state[font] + " px";
+        if (font === "catFont") ensureHeight();
+        render();
+      });
+      $("#" + bold).addEventListener("change", (e) => {
+        state[bold] = e.target.checked;
+        render();
+      });
+    });
+    $("#radius").addEventListener("input", (e) => {
+      state.radius = Number(e.target.value);
+      $("#radiusVal").textContent = state.radius + " px";
+      render();
+    });
+    $("#chartHeight").addEventListener("input", (e) => {
+      state.chartHeight = Number(e.target.value);
+      $("#heightVal").textContent = state.chartHeight + " px";
+      render();
+    });
+    $("#widthAuto").addEventListener("change", (e) => {
+      state.widthAuto = e.target.checked;
+      if (!state.widthAuto) {
+        state.chartWidth = clampWidth(chartEl.getBoundingClientRect().width);
+        if (state.vertical) gapFromWidth();
+      }
+      syncWidthUi();
+      render();
+    });
+    $("#chartWidth").addEventListener("input", (e) => {
+      state.widthAuto = false;
+      const minW = state.vertical
+        ? clampWidth(state.rows.length * state.barWidth + 90)
+        : 420;
+      state.chartWidth = Math.max(minW, Number(e.target.value));
+      if (state.vertical) gapFromWidth();
+      syncWidthUi();
+      render();
+    });
+    $("#showGrid").addEventListener("change", (e) => { state.showGrid = e.target.checked; render(); });
+    $("#showValues").addEventListener("change", (e) => { state.showValues = e.target.checked; render(); });
+    $("#showLabels").addEventListener("change", (e) => { state.showLabels = e.target.checked; render(); });
+    $("#showN").addEventListener("change", (e) => { state.showN = e.target.checked; render(); });
+
+    $("#applyAll").addEventListener("click", () => {
+      const color = $("#globalColor").value;
+      state.rows.forEach((r) => { r.color = color; });
+      document.querySelectorAll(".cat-color").forEach((el) => { el.value = color; });
+      render();
+    });
+
+    $("#cats").addEventListener("input", (e) => {
+      const i = Number(e.target.dataset.i);
+      if (!isFinite(i) || !state.rows[i]) return;
+      if (e.target.classList.contains("cat-color")) state.rows[i].color = e.target.value;
+      else if (e.target.classList.contains("cat-name")) state.rows[i].label = e.target.value;
+      render();
+    });
+
+    $("#reset").addEventListener("click", () => {
+      state.title = defaults.title || "Gráfico";
+      state.subtitle = defaults.subtitle || "";
+      state.axisName = defaults.axisName || "t/ha";
+      state.fontFamily = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+      state.style = defaults.chartType === "box" ? "box" : "bar";
+      state.vertical = false;
+      state.widthAuto = true;
+      state.chartWidth = null;
+      state.metric = "mean";
+      state.axisMin = "";
+      state.axisMax = "";
+      state.barWidth = 18;
+      state.gap = 4;
+      state.radius = 4;
+      state.chartHeight = Math.min(2400, Math.max(360, Math.ceil((state.rows.length * 22 + 126) / 20) * 20));
+      Object.assign(state, FONT_DEFAULTS);
+      state.showGrid = true;
+      state.showValues = false;
+      state.showLabels = true;
+      state.showN = false;
+      state.rows = defaults.rows.map((r) => Object.assign({}, r));
+      buildCats();
+      syncInputs();
+      render();
+    });
+
+    $("#csv").addEventListener("click", exportCsv);
+    $("#png").addEventListener("click", exportPng);
+    window.addEventListener("resize", () => chart.resize());
+  }
+
+  if (document.fonts && document.fonts.load) {
+    document.fonts.load("400 16px Montserrat").catch(() => {});
+    document.fonts.load("700 16px Montserrat").catch(() => {});
+  }
+  buildCats();
+  syncInputs();
+  bind();
+  render();
+})();
+</script>
+</body>
+</html>
