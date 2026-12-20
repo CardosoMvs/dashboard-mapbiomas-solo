@@ -958,7 +958,9 @@
         if (v != null && isFinite(v)) allVals.push(Number(v));
       });
     });
-    if (p.cos != null && isFinite(p.cos)) allVals.push(Number(p.cos));
+    // Se o observado for o maior/menor valor, usa o valor arredondado dele
+    // para o ±5 do eixo (evita máximo tipo 1.323,37).
+    if (p.cos != null && isFinite(p.cos)) allVals.push(Math.round(Number(p.cos)));
     const dataMin = allVals.length ? Math.min.apply(null, allVals) : 0;
     const dataMax = allVals.length ? Math.max.apply(null, allVals) : 0;
     const fit = !!state.seriesFit;
@@ -969,6 +971,12 @@
     const text = getComputedStyle(document.documentElement);
     const text2 = text.getPropertyValue("--text-2").trim() || "#5f6b76";
     const grid = text.getPropertyValue("--grid").trim() || "#e6eaee";
+    // Ao alternar o ajuste do eixo, o gráfico é redesenhado. Descartar a
+    // instância antiga antes de limpar o container evita tela em branco.
+    if (seriesChart) {
+      seriesChart.dispose();
+      seriesChart = null;
+    }
     box.innerHTML = "";
     seriesChart = echarts.init(box);
     seriesChart.setOption({
