@@ -179,10 +179,28 @@
       .toLowerCase()
       .trim();
 
+  const COS_RANGES = [
+    { key: "all", label: "Todos os estoques" },
+    { key: "zero", label: "0", min: null, max: 0 },
+    { key: "0-1", label: ">0 a 1", min: 0, max: 1 },
+    { key: "1-10", label: ">1 a 10", min: 1, max: 10 },
+  ];
+  for (let a = 10; a < 100; a += 10) {
+    COS_RANGES.push({ key: a + "-" + (a + 10), label: ">" + a + " a " + (a + 10), min: a, max: a + 10 });
+  }
+  for (let a = 100; a < 1000; a += 100) {
+    COS_RANGES.push({ key: a + "-" + (a + 100), label: ">" + a + " a " + fmt0(a + 100), min: a, max: a + 100 });
+  }
+  COS_RANGES.push({ key: "gt1000", label: ">1.000", min: 1000, max: Infinity });
+  const cosRangeLabel = (key) => {
+    const r = COS_RANGES.find((x) => x.key === key);
+    return r ? r.label : "todos";
+  };
+
   const state = {
     classe: "all",
     ano: "all",
-    outliers: false,
+    cosRange: "all",
     color: "cos",
     base: "sat",
     chartType: "bar",
@@ -198,7 +216,6 @@
   let satLayer = null;
   let lightLayer = null;
   let pointsLayer = null;
-  let outlierLayer = null;
   let selectedLayer = null;
   const dimCharts = new Map();
   let renderer = null;
@@ -217,7 +234,6 @@
   let lastMapPoints = [];
 
   function cosColor(v) {
-    if (v > 1000) return "#b2182b";
     if (v <= 0) return "#b3b9bf";
     const stops = ["#fff7bc", "#fee391", "#fec44f", "#fe9929", "#ec7014", "#cc4c02", "#993404"];
     const t = Math.min(1, Math.log1p(v) / Math.log1p(300));
@@ -232,7 +248,18 @@
       if (except !== "uf" && state.uf && p.uf !== state.uf) return false;
       if (except !== "bm" && state.bm !== "all" && Number(p.bm) !== Number(state.bm)) return false;
       if (except !== "mun" && state.mun && Number(p.mun) !== Number(state.mun)) return false;
-      if (state.outliers && p.cos <= 1000) return false;
+      if (state.cosRange !== "all") {
+        const r = COS_RANGES.find((x) => x.key === state.cosRange);
+        if (r) {
+          if (r.key === "zero") {
+            if (p.cos > 0) return false;
+          } else if (r.key === "gt1000") {
+            if (!(p.cos > 1000)) return false;
+          } else if (!(p.cos > r.min && p.cos <= r.max)) {
+            return false;
+          }
+        }
+      }
       return true;
     });
   }
@@ -258,7 +285,6 @@
     );
     (state.base === "light" ? lightLayer : satLayer).addTo(map);
     pointsLayer = L.layerGroup().addTo(map);
-    outlierLayer = L.layerGroup().addTo(map);
     selectedLayer = L.layerGroup().addTo(map);
     renderer = L.canvas({ padding: 0.5 });
     hoverTip = L.tooltip({ direction: "top", offset: [0, -4], className: "tr-hover" });
@@ -277,7 +303,7 @@
     const z = map.getZoom();
     const base = z >= 12 ? 6 : z >= 9 ? 4.5 : z >= 6 ? 3.2 : 2.2;
     mapMarkers.forEach(({ marker, p }) => {
-      marker.setRadius(p.cos > 1000 ? Math.max(7, base + 2) : base);
+      marker.setRadius(base);
     });
   }
 
@@ -379,7 +405,7 @@
       const color = state.color === "classe" ? usoColor(p.classe) : cosColor(p.cos);
       const marker = L.circleMarker([p.lat, p.lon], {
         renderer,
-        radius: p.cos > 1000 ? Math.max(7, baseR + 2) : baseR,
+        radius: baseR,
         color,
         fillColor: color,
         fillOpacity: 0.75,
@@ -392,22 +418,6 @@
       return marker;
     });
     pointsLayer.addLayer(L.layerGroup(markers));
-    // Os quatro outliers >1000 ficam por cima, em vermelho e maiores.
-    outlierLayer.clearLayers();
-    pts.filter((p) => p.cos > 1000).forEach((p) => {
-      const m = L.circleMarker([p.lat, p.lon], {
-        renderer,
-        radius: 7,
-        color: "#ffffff",
-        weight: 2,
-        fillColor: "#b2182b",
-        fillOpacity: 1,
-        interactive: true,
-        bubblingMouseEvents: false,
-      });
-      m.on("click", () => selectPoint(p));
-      m.addTo(outlierLayer);
-    });
     $("#trMapBadge").textContent = fmt0(pts.length) + " pontos no mapa";
     map.invalidateSize();
     requestAnimationFrame(buildHoverIndex);
@@ -422,8 +432,7 @@
         "<span style='display:inline-flex;align-items:center;gap:4px'>" +
         "<span>0</span><span style='display:inline-block;width:140px;height:9px;border-radius:99px;" +
         "background:linear-gradient(90deg,#fff7bc,#fee391,#fec44f,#fe9929,#ec7014,#cc4c02,#993404)'></span>" +
-        "<span>300+</span></span>" +
-        "<span><i style='background:#b2182b'></i>&gt; 1.000 t/ha</span>";
+        "<span>300+</span></span>";
     } else {
       const counts = new Map();
       pts.forEach((p) => counts.set(p.classe, (counts.get(p.classe) || 0) + 1));
@@ -1234,7 +1243,6 @@
     hideMapHover();
     setSelectedView(false);
     renderPoint(null);
-    updateOutlierActive();
     const mapCard = document.querySelector(".tr-map-card");
     if (mapCard) {
       window.setTimeout(() => mapCard.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
@@ -1246,10 +1254,8 @@
     if (resetFilters) {
       state.classe = "all";
       state.ano = "all";
-      state.outliers = false;
       $("#trClasse").value = "all";
       $("#trAno").value = "all";
-      $("#trOutliers").checked = false;
       renderMap(filtered());
       renderLegend(filtered());
     }
@@ -1274,7 +1280,6 @@
     };
     requestAnimationFrame(revealCard);
     window.setTimeout(revealCard, 160);
-    updateOutlierActive();
   }
 
   function biomeName(code) {
@@ -1386,10 +1391,10 @@
       const el = $("#trAno");
       if (el) el.value = "all";
     }
-    if (dim === "outliers" || dim === "all") {
-      state.outliers = false;
-      const el = $("#trOutliers");
-      if (el) el.checked = false;
+    if (dim === "cosrange" || dim === "all") {
+      state.cosRange = "all";
+      const el = $("#trCosRange");
+      if (el) el.value = "all";
     }
   }
 
@@ -1402,7 +1407,7 @@
     if (state.uf) items.push({ dim: "uf", text: "Estado: " + state.uf });
     if (state.mun) items.push({ dim: "mun", text: "Município: " + munName(state.mun) });
     if (state.ano !== "all") items.push({ dim: "ano", text: "Ano: " + state.ano });
-    if (state.outliers) items.push({ dim: "outliers", text: "Estoque de COS > 1.000 t/ha" });
+    if (state.cosRange !== "all") items.push({ dim: "cosrange", text: "Estoque: " + cosRangeLabel(state.cosRange) });
     el.innerHTML = items.length
       ? items.map((x) =>
           '<button type="button" class="tr-chip" data-clear="' + x.dim + '">' +
@@ -1592,7 +1597,7 @@
     bits.push(state.uf ? "UF: " + state.uf : "UF: todas");
     bits.push(state.mun ? "município: " + munName(state.mun) : "município: todos");
     bits.push(state.ano === "all" ? "ano: todos" : "ano: " + state.ano);
-    if (state.outliers) bits.push("somente Estoque de COS > 1.000 t/ha");
+    if (state.cosRange !== "all") bits.push("estoque: " + cosRangeLabel(state.cosRange));
     if (state.munSearch.trim()) bits.push('busca de município: "' + state.munSearch.trim() + '"');
     return bits.join(" · ");
   }
@@ -1604,7 +1609,7 @@
     if (state.uf) parts.push(state.uf);
     if (state.mun) parts.push("mun-" + state.mun);
     if (state.ano !== "all") parts.push("ano-" + state.ano);
-    if (state.outliers) parts.push("acima-1000");
+    if (state.cosRange !== "all") parts.push("estoque-" + state.cosRange);
     const d = new Date();
     const stamp = d.getFullYear() + "-" +
       String(d.getMonth() + 1).padStart(2, "0") + "-" +
@@ -1807,36 +1812,6 @@
     table.innerHTML = head + "<tbody>" + body + "</tbody>";
   }
 
-  function updateOutliers() {
-    const outliers = pontos
-      .filter((p) => p.cos > 1000)
-      .sort((a, b) => b.cos - a.cos);
-    const box = $("#trOutlierList");
-    const count = $("#trOutlierCount");
-    if (count) count.textContent = fmt0(outliers.length);
-    if (!box) return;
-    box.innerHTML = outliers
-      .map((p) =>
-        '<button type="button" class="tr-outlier" data-id="' + esc(p.id) + '">' +
-        '<span class="tr-dot" style="background:' + usoColor(p.classe) + '"></span>' +
-        '<span><b>' + esc(p.id) + "</b><br>" + esc(usoName(p.classe)) +
-        " · " + p.ano + " · <b>" + fmt1(p.cos) + " t/ha</b></span></button>"
-      )
-      .join("");
-    box.querySelectorAll("button").forEach((b) => {
-      b.addEventListener("click", () => {
-        const p = outliers.find((x) => x.id === b.dataset.id);
-        if (p) selectPoint(p, true);
-      });
-    });
-  }
-
-  function updateOutlierActive() {
-    $$("#trOutlierList button").forEach((b) => {
-      b.classList.toggle("active", state.selected && b.dataset.id === state.selected.id);
-    });
-  }
-
   function renderYearTable() {
     const table = document.getElementById("trYearTable");
     if (!table) return;
@@ -1932,10 +1907,8 @@
         stat(fmt1(quantile(vals, 0.5)), "mediana"),
         stat(fmt1(quantile(vals, 0.9)), "p90"),
       ]);
-    updateOutliers();
     setSelectedView(!!state.selected);
     renderPoint(state.selected);
-    updateOutlierActive();
   }
 
   function buildSelects() {
@@ -1949,6 +1922,12 @@
           .map((cod) => "<option value='" + cod + "'>" + cod + " — " + esc(usoName(cod)) + "</option>")
           .join("");
       cls.value = "all";
+    }
+    const range = $("#trCosRange");
+    if (range) {
+      range.innerHTML = COS_RANGES.map((r) =>
+        "<option value='" + r.key + "'>" + esc(r.label) + "</option>").join("");
+      range.value = "all";
     }
     const yr = $("#trAno");
     if (yr) {
@@ -1969,10 +1948,13 @@
       state.ano = e.target.value;
       render();
     });
-    $("#trOutliers").addEventListener("change", (e) => {
-      state.outliers = e.target.checked;
-      render();
-    });
+    const cosRange = $("#trCosRange");
+    if (cosRange) {
+      cosRange.addEventListener("change", (e) => {
+        state.cosRange = e.target.value;
+        render();
+      });
+    }
     const munSearch = $("#trMunSearch");
     if (munSearch) {
       munSearch.addEventListener("input", (e) => {

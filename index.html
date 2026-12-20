@@ -591,16 +591,15 @@
         <label for="trAno">Ano da amostra</label>
         <select id="trAno"></select>
       </div>
-      <label class="px-check"><input type="checkbox" id="trOutliers"> Somente Estoque de COS &gt; 1.000 t/ha</label>
+      <div class="field">
+        <label for="trCosRange">Faixa de estoque (t/ha)</label>
+        <select id="trCosRange"></select>
+      </div>
       <div class="hint">Filtros afetam o mapa, os KPIs e o gráfico. Estoque de COS observado = carbono_gm2/100.</div>
     </div>
     <div class="card">
       <div class="side-title">Resumo</div>
       <div class="note" id="trSummary">—</div>
-    </div>
-    <div class="card">
-      <div class="side-title">Acima de 1.000 t/ha <span class="px-badge" id="trOutlierCount">—</span></div>
-      <div id="trOutlierList" class="tr-outliers"></div>
     </div>
   </aside>
 
