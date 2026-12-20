@@ -106,6 +106,9 @@
     territory: null,       // { id, name } — recorte oficial da plataforma
     regionGeometry: null,  // GeoJSON do limite do território
     regionLayer: null,
+    previewLayer: null,
+    previewSeq: 0,
+    previewTimer: 0,
   };
 
   const fmtB = (v) => Number(v).toFixed(3);
@@ -213,6 +216,7 @@
     state.map.dragging.enable();
     setDrawing(false);
     updateBoundsUI();
+    scheduleMapPreview();
   }
 
   function setDrawing(on) {
@@ -246,6 +250,7 @@
       state.map.fitBounds(state.rect.getBounds(), { padding: [10, 10] });
     }
     updateBoundsUI();
+    scheduleMapPreview();
   }
 
   function note(t) {
@@ -399,6 +404,7 @@
     renderRegionLayer();
     const label = TYPE_LABEL[state.categoryId] || "Território";
     note(label + ": " + state.territory.name + " — recorte aplicado.");
+    scheduleMapPreview();
   }
 
   function renderClasses() {
@@ -449,11 +455,13 @@
       };
     });
     renderClasses();
+    scheduleMapPreview();
   }
 
   function resetColors() {
     state.classes.forEach((c) => { c.color = c.defaultColor; });
     renderClasses();
+    scheduleMapPreview();
   }
 
   function ringForBounds() {
@@ -461,19 +469,124 @@
     return [[[b.w, b.s], [b.w, b.n], [b.e, b.n], [b.e, b.s], [b.w, b.s]]];
   }
 
-  function imageUrl(c) {
+  function composedImageUrl(width) {
     const L = layer();
+    const selected = state.classes.filter((c) => c.enabled);
     const q = new URLSearchParams();
     q.set("territoryId", state.territory ? state.territory.id : TERRITORY);
     q.set("subthemeKey", L.subtheme);
     q.set("legendKey", L.legend);
     q.set("year", String(state.year));
-    q.set("pixelValue", String(c.pv));
-    q.set("dimensions", String(state.width));
+    q.set("dimensions", String(width || state.width));
     q.set("bounds", JSON.stringify(ringForBounds()));
     if (L.depths) q.set("filters", JSON.stringify({ depth: state.depth }));
     else if (L.volume) q.set("filters", JSON.stringify({ volume: state.volume }));
+    // Repetir pixelValue pede todas as classes numa única imagem já composta.
+    selected.forEach((c) => q.append("pixelValue", String(c.pv)));
     return API + "/" + PROJECT + "/maps/image.png?" + q.toString();
+  }
+
+  function hexRgb(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+    if (!m) return null;
+    const n = parseInt(m[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function recolorClasses(ctx, W, H, changes) {
+    if (!changes.size) return;
+    const img = ctx.getImageData(0, 0, W, H);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      if (!d[i + 3]) continue;
+      const key = (d[i] << 16) | (d[i + 1] << 8) | d[i + 2];
+      const to = changes.get(key);
+      if (to) {
+        d[i] = to[0];
+        d[i + 1] = to[1];
+        d[i + 2] = to[2];
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  async function renderRaster(width, onProgress) {
+    const selected = state.classes.filter((c) => c.enabled);
+    if (!selected.length) throw new Error("Selecione pelo menos uma classe.");
+    if (onProgress) onProgress("Recebendo o mapa…");
+    const res = await api(composedImageUrl(width));
+    const img = await blobImage(await res.blob());
+
+    const W = img.width;
+    const H = img.height;
+    const composed = document.createElement("canvas");
+    composed.width = W;
+    composed.height = H;
+    const ctx = composed.getContext("2d");
+    ctx.drawImage(img, 0, 0, W, H);
+
+    // Aplica as cores alteradas pelo usuário (a API devolve as cores padrão).
+    const changes = new Map();
+    selected.forEach((c) => {
+      const from = hexRgb(c.defaultColor);
+      const to = hexRgb(c.color);
+      if (from && to) {
+        const fk = (from[0] << 16) | (from[1] << 8) | from[2];
+        const tk = (to[0] << 16) | (to[1] << 8) | to[2];
+        if (fk !== tk) changes.set(fk, to);
+      }
+    });
+    recolorClasses(ctx, W, H, changes);
+
+    if (onProgress) onProgress("Corrigindo a projeção…");
+    const soil = warpToMercator(composed, W, H);
+    const MW = soil.width;
+    const MH = soil.height;
+    const out = document.createElement("canvas");
+    out.width = MW;
+    out.height = MH;
+    const octx = out.getContext("2d");
+
+    // A API recorta o raster com a geometria dela, que não coincide exatamente
+    // com a linha do território. Cortamos o raster pela mesma geometria usada
+    // no contorno, para ele não passar da delimitação.
+    octx.save();
+    if (state.regionGeometry) {
+      octx.beginPath();
+      pathGeometry(octx, state.regionGeometry, MW, MH);
+      octx.clip("evenodd");
+    }
+    octx.drawImage(soil, 0, 0);
+    octx.restore();
+    return { canvas: out, selected: selected };
+  }
+
+  function scheduleMapPreview() {
+    clearTimeout(state.previewTimer);
+    state.previewTimer = setTimeout(updateMapPreview, 500);
+  }
+
+  async function updateMapPreview() {
+    if (!state.map || !state.classes.length) return;
+    const seq = (state.previewSeq || 0) + 1;
+    state.previewSeq = seq;
+    try {
+      const { canvas } = await renderRaster(600);
+      if (seq !== state.previewSeq || !state.map) return;
+      if (state.previewLayer) {
+        state.previewLayer.remove();
+        state.previewLayer = null;
+      }
+      state.previewLayer = L.imageOverlay(
+        canvas.toDataURL("image/png"),
+        [[state.bounds.s, state.bounds.w], [state.bounds.n, state.bounds.e]],
+        { interactive: false, opacity: 1 }
+      ).addTo(state.map);
+      state.rect.bringToFront();
+      if (state.regionLayer) state.regionLayer.bringToFront();
+    } catch (e) {
+      /* prévia é opcional; mantém o mapa base */
+    }
   }
 
   async function generate() {
@@ -492,40 +605,9 @@
     set("Gerando " + selected.length + " classes em " + state.width + " px…");
 
     try {
-      let done = 0;
-      const imgs = await Promise.all(selected.map(async (c) => {
-        const res = await api(imageUrl(c));
-        const blob = await res.blob();
-        const img = await blobImage(blob);
-        done += 1;
-        set("Classes recebidas: " + done + "/" + selected.length + "…");
-        return { c, img };
-      }));
-
-      const W = imgs[0].img.width;
-      const H = imgs[0].img.height;
-      const composed = document.createElement("canvas");
-      composed.width = W;
-      composed.height = H;
-      const ctx = composed.getContext("2d");
-
-      set("Compondo a paleta…");
-      imgs.forEach(({ c, img }) => {
-        const tmp = document.createElement("canvas");
-        tmp.width = W;
-        tmp.height = H;
-        const t = tmp.getContext("2d");
-        t.drawImage(img, 0, 0, W, H);
-        t.globalCompositeOperation = "source-in";
-        t.fillStyle = c.color;
-        t.fillRect(0, 0, W, H);
-        ctx.drawImage(tmp, 0, 0);
-      });
-
-      set("Corrigindo a projeção…");
-      const soil = warpToMercator(composed, W, H);
-      const MW = soil.width;
-      const MH = soil.height;
+      const raster = await renderRaster(state.width, set);
+      const MW = raster.canvas.width;
+      const MH = raster.canvas.height;
       const mapCanvas = document.createElement("canvas");
       mapCanvas.width = MW;
       mapCanvas.height = MH;
@@ -535,18 +617,7 @@
         mctx.fillStyle = "#ffffff";
         mctx.fillRect(0, 0, MW, MH);
       }
-
-      // A API recorta o raster com a geometria dela, que não coincide exatamente
-      // com a linha do território. Cortamos o raster pela mesma geometria usada
-      // no contorno, para ele não passar da delimitação.
-      mctx.save();
-      if (state.regionGeometry) {
-        mctx.beginPath();
-        pathGeometry(mctx, state.regionGeometry, MW, MH);
-        mctx.clip("evenodd");
-      }
-      mctx.drawImage(soil, 0, 0);
-      mctx.restore();
+      mctx.drawImage(raster.canvas, 0, 0);
 
       if (state.regionGeometry && $("#toolRegionOutline").checked) {
         set("Desenhando limite do território…");
@@ -558,13 +629,7 @@
         drawOverlay(mctx, MW, MH);
       }
 
-      set("Desenhando escala e norte…");
-      drawScaleNorth(mctx, MW, MH);
-
-      let final = mapCanvas;
-      if ($("#toolLegend").checked) {
-        final = withLegend(mapCanvas, selected);
-      }
+      const final = withFooter(mapCanvas, selected, $("#toolLegend").checked);
 
       state.canvas = final;
       const prev = $("#toolPreview");
@@ -753,16 +818,15 @@
     return Math.round(m).toLocaleString("pt-BR") + " m";
   }
 
-  function drawScaleNorth(ctx, W, H) {
+  function drawScaleNorth(ctx, W, barY) {
     const b = state.bounds;
     const pad = Math.round(W * 0.035);
     const fs = Math.max(10, Math.round(W / 80));
     const lineW = Math.max(1.4, W / 600);
     const x = pad;
-    const y = H - pad;
-    // Escala calculada na latitude em que a barra é desenhada (base do mapa),
-    // para ficar fiel aos elementos próximos a ela.
-    const scaleLat = invMerc(merc(b.n) - (y / H) * (merc(b.n) - merc(b.s)));
+    const y = barY;
+    // Barra fora do mapa: usa a latitude central como referência.
+    const scaleLat = invMerc((merc(b.n) + merc(b.s)) / 2);
     const mPerPx =
       (6378137 * ((b.e - b.w) * Math.PI / 180) * Math.cos((scaleLat * Math.PI) / 180)) / W;
     const dist = niceDistance(W * 0.07 * mPerPx);
@@ -775,20 +839,6 @@
     const r = Math.max(11, Math.round(W / 42));
     const cx = x + barW - ctx.measureText(rightLabel).width / 2;
     const cy = y - Math.round(fs * 2.6) - r;
-
-    // Fundo branco suave para manter escala e norte legíveis sobre o mapa.
-    const left = x - Math.round(fs * 0.9);
-    const top = cy - r - Math.round(fs * 0.6);
-    const right = x + barW + Math.round(fs * 0.9);
-    const bottom = y + Math.round(fs * 0.6);
-    ctx.fillStyle = "rgba(255,255,255,0.9)";
-    ctx.beginPath();
-    if (ctx.roundRect) {
-      ctx.roundRect(left, top, right - left, bottom - top, Math.round(fs * 0.7));
-    } else {
-      ctx.rect(left, top, right - left, bottom - top);
-    }
-    ctx.fill();
 
     ctx.strokeStyle = "#4a4a4a";
     ctx.fillStyle = "#2f2f2f";
@@ -829,40 +879,50 @@
     return s + "…";
   }
 
-  function withLegend(image, selected) {
+  function withFooter(image, selected, includeLegend) {
     const W = image.width;
     const fs = Math.max(13, Math.round(W / 95));
     const line = Math.round(fs * 1.55);
     const pad = Math.round(fs * 1.3);
     const cols = W > 1200 ? 3 : 2;
     const rows = Math.ceil(selected.length / cols);
-    const legendH = pad * 2 + line + 8 + rows * line;
+    const legendH = includeLegend ? pad * 2 + line + 8 + rows * line : 0;
+    const sfs = Math.max(10, Math.round(W / 80));
+    const sr = Math.max(11, Math.round(W / 42));
+    const elemH = 14 + Math.round(sfs * 3.8) + 2 * sr;
+    const baseY = image.height + elemH;
     const out = document.createElement("canvas");
     out.width = W;
-    out.height = image.height + legendH;
+    out.height = baseY + legendH;
     const ctx = out.getContext("2d");
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, W, out.height);
     ctx.drawImage(image, 0, 0);
-    ctx.fillStyle = "#191919";
-    ctx.font = "700 " + Math.round(fs * 1.15) + "px system-ui, sans-serif";
-    ctx.fillText(legendTitle(), pad, image.height + pad + fs);
-    ctx.font = fs + "px system-ui, sans-serif";
-    const colW = Math.floor((W - pad * 2) / cols);
-    selected.forEach((c, i) => {
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      const x = pad + col * colW;
-      const y = image.height + pad + line + 10 + row * line + fs;
-      ctx.fillStyle = c.color;
-      ctx.fillRect(x, y - fs, fs, fs);
-      ctx.strokeStyle = "rgba(0,0,0,.35)";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(x, y - fs, fs, fs);
-      ctx.fillStyle = "#333333";
+
+    // Escala e norte ficam na faixa branca abaixo do mapa, sem cobri-lo.
+    drawScaleNorth(ctx, W, baseY - Math.round(sfs * 0.6) - 4);
+
+    if (includeLegend) {
+      ctx.fillStyle = "#191919";
+      ctx.font = "700 " + Math.round(fs * 1.15) + "px system-ui, sans-serif";
+      ctx.fillText(legendTitle(), pad, baseY + pad + fs);
       ctx.font = fs + "px system-ui, sans-serif";
-      ctx.fillText(truncate(ctx, c.label, colW - fs - 12), x + fs + 7, y);
-    });
+      const colW = Math.floor((W - pad * 2) / cols);
+      selected.forEach((c, i) => {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const x = pad + col * colW;
+        const y = baseY + pad + line + 10 + row * line + fs;
+        ctx.fillStyle = c.color;
+        ctx.fillRect(x, y - fs, fs, fs);
+        ctx.strokeStyle = "rgba(0,0,0,.35)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x, y - fs, fs, fs);
+        ctx.fillStyle = "#333333";
+        ctx.font = fs + "px system-ui, sans-serif";
+        ctx.fillText(truncate(ctx, c.label, colW - fs - 12), x + fs + 7, y);
+      });
+    }
     return out;
   }
 
@@ -936,7 +996,10 @@
         year.innerHTML += "<option value='" + y + "'>" + y + "</option>";
       }
       year.value = "2025";
-      year.addEventListener("change", (e) => { state.year = Number(e.target.value); });
+      year.addEventListener("change", (e) => {
+        state.year = Number(e.target.value);
+        scheduleMapPreview();
+      });
     }
     const width = $("#toolWidth");
     if (width) {
@@ -948,6 +1011,7 @@
       depthSel.addEventListener("change", (e) => {
         state.depth = e.target.value;
         resetPreview();
+        scheduleMapPreview();
       });
     }
 
@@ -959,6 +1023,7 @@
       volumeSel.addEventListener("change", (e) => {
         state.volume = e.target.value;
         resetPreview();
+        scheduleMapPreview();
       });
     }
 
@@ -1042,10 +1107,14 @@
       const ci = e.target.dataset.class;
       if (ci != null) {
         state.classes[Number(ci)].enabled = e.target.checked;
+        scheduleMapPreview();
         return;
       }
       const co = e.target.dataset.color;
-      if (co != null) state.classes[Number(co)].color = e.target.value;
+      if (co != null) {
+        state.classes[Number(co)].color = e.target.value;
+        scheduleMapPreview();
+      }
     });
   }
 
