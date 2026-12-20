@@ -766,6 +766,9 @@
         <div class="field" id="toolDepthWrap" hidden>
           <label for="toolDepth">Profundidade</label>
           <select id="toolDepth"></select></div>
+        <div class="field" id="toolVolumeWrap" hidden>
+          <label for="toolVolume">Limiar de volume</label>
+          <select id="toolVolume"></select></div>
         <div class="row2" id="toolImgRow">
           <div class="field" id="toolYearWrap"><label for="toolYear">Ano</label><select id="toolYear"></select></div>
           <div class="field"><label for="toolWidth">Resolução</label>
@@ -779,7 +782,6 @@
         </div>
         <label class="px-check"><input type="checkbox" id="toolWhiteBg" checked> Fundo branco</label>
         <label class="px-check"><input type="checkbox" id="toolLegend" checked> Incluir legenda na imagem</label>
-        <label class="px-check"><input type="checkbox" id="toolMercator" checked> Projeção Mercator</label>
       </div>
 
       <div class="tool-section">
@@ -821,7 +823,7 @@
         <div class="chart map tool-map" id="toolMap"></div>
       </section>
       <section class="card span2">
-        <div class="card-head"><div><h2>Prévia da imagem</h2><p>A paleta e os contornos escolhidos são aplicados na imagem final.</p></div><button id="toolDownload" class="px-btn primary" type="button" disabled>Baixar PNG</button></div>
+        <div class="card-head"><div><h2>Prévia da imagem</h2><p>Prévia ajustada à largura da tela; o PNG é baixado na resolução escolhida.</p></div><button id="toolDownload" class="px-btn primary" type="button" disabled>Baixar PNG</button></div>
         <div id="toolPreview" class="tool-preview"><div class="tr-empty">Gere uma imagem para ver a prévia.</div></div>
       </section>
     </div>

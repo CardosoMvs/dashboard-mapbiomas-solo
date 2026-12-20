@@ -13,61 +13,75 @@
   const TYPE_LABEL = { 210: "Região", 214: "Estado", 230: "Município", 4: "Bioma" };
   const TYPE_PLURAL = { 210: "regiões", 214: "estados", 230: "municípios", 4: "biomas" };
 
-  const DEPTHS = [
+  const DEPTHS_FINE = [
     ["000_010", "0–10 cm"], ["010_020", "10–20 cm"], ["020_030", "20–30 cm"],
     ["030_040", "30–40 cm"], ["040_050", "40–50 cm"], ["050_060", "50–60 cm"],
     ["060_070", "60–70 cm"], ["070_080", "70–80 cm"], ["080_090", "80–90 cm"],
     ["090_100", "90–100 cm"],
   ];
 
+  const DEPTHS_TEXTURAL = [
+    ["000_010", "0–10 cm"], ["000_020", "0–20 cm"], ["000_030", "0–30 cm"],
+    ["020_040", "20–40 cm"], ["030_060", "30–60 cm"], ["060_100", "60–100 cm"],
+  ];
+
+  const VOLUMES = [["50", "50%"], ["90", "90%"]];
+
+  // A legenda da pedregosidade traz frases longas; encurtamos para caber no mapa.
+  const STONE_LABELS = {
+    1: "0–10 cm", 2: "10–20 cm", 3: "20–30 cm", 4: "30–40 cm", 5: "40–50 cm",
+    6: "50–60 cm", 7: "60–70 cm", 8: "70–80 cm", 9: "80–90 cm", 10: "90–100 cm",
+    11: "não atingido até 100 cm",
+  };
+
   const LAYERS = {
     cos: {
       name: "Estoque de COS",
       subtheme: "soil_soil_organic_carbon_stock",
       legend: "soil_soil_organic_carbon_stock_mapbiomas_soil_organic_carbon_stock",
-      depth: false, year: true,
+      year: true,
     },
     sand: {
       name: "Areia",
       subtheme: "soil_sand_fraction",
       legend: "soil_sand_fraction_mapbiomas_sand",
-      depth: true, year: false,
+      depths: DEPTHS_FINE,
     },
     silt: {
       name: "Silte",
       subtheme: "soil_silt_fraction",
       legend: "soil_silt_fraction_mapbiomas_silt",
-      depth: true, year: false,
+      depths: DEPTHS_FINE,
     },
     clay: {
       name: "Argila",
       subtheme: "soil_clay_fraction",
       legend: "soil_clay_fraction_mapbiomas_clay",
-      depth: true, year: false,
+      depths: DEPTHS_FINE,
     },
     tgroup: {
       name: "Grupo textural",
       subtheme: "soil_textural_group",
       legend: "soil_textural_group_mapbiomas_textural_group",
-      depth: true, year: false,
+      depths: DEPTHS_TEXTURAL,
     },
     tsubgroup: {
       name: "Subgrupo textural",
       subtheme: "soil_textural-subgroup-dv4fbh",
       legend: "textural-subgroup-71a1fff2-826a-40a4-89e9-821daf156010",
-      depth: true, year: false,
+      depths: DEPTHS_TEXTURAL,
     },
     tclass: {
       name: "Classe textural",
       subtheme: "soil_textural_class",
       legend: "soil_textural_class_mapbiomas_textural_class",
-      depth: true, year: false,
+      depths: DEPTHS_TEXTURAL,
     },
     stoniness: {
       name: "Pedregosidade",
       subtheme: "soil_stoniness",
       legend: "soil_stoniness_mapbiomas_depth_to_stoniness",
-      depth: false, year: false,
+      volume: true,
     },
   };
 
@@ -81,7 +95,7 @@
     width: 1600,
     layer: "cos",
     depth: "000_010",
-    mercator: true,
+    volume: "50",
     classes: [],
     overlay: null,
     overlayName: "",
@@ -99,14 +113,15 @@
   const layer = () => LAYERS[state.layer] || LAYERS.cos;
 
   function depthLabel() {
-    const d = DEPTHS.find((x) => x[0] === state.depth);
+    const d = (layer().depths || []).find((x) => x[0] === state.depth);
     return d ? d[1] : "";
   }
 
   function legendTitle() {
     const L = layer();
     const parts = [L.name];
-    if (L.depth) parts.push(depthLabel());
+    if (L.depths) parts.push(depthLabel());
+    if (L.volume) parts.push("volume " + state.volume + "%");
     if (L.year) parts.push(String(state.year));
     return parts.join(" — ");
   }
@@ -114,7 +129,8 @@
   function exportName() {
     const L = layer();
     const parts = ["mapbiomas", state.layer];
-    if (L.depth) parts.push(state.depth.replace("_", "-"));
+    if (L.depths) parts.push(state.depth.replace("_", "-"));
+    if (L.volume) parts.push(state.volume);
     return parts.join("_") + ".png";
   }
 
@@ -373,7 +389,7 @@
       return;
     }
     try {
-      const q = new URLSearchParams({ territoryId: id, simplify: "true" });
+      const q = new URLSearchParams({ territoryId: id, simplify: "false" });
       const res = await api(API + "/" + PROJECT + "/territories/geometry?" + q.toString());
       const j = await res.json();
       state.regionGeometry = j.geometry || null;
@@ -421,13 +437,17 @@
     const items = (j.legend && j.legend.items ? j.legend.items : [])
       .filter((x) => x.pixelValue != null && Number(x.pixelValue) > 0)
       .sort((a, b) => Number(a.pixelValue) - Number(b.pixelValue));
-    state.classes = items.map((x) => ({
-      pv: Number(x.pixelValue),
-      label: (x.name && (x.name["pt-BR"] || x.name["en-US"])) || ("Classe " + x.pixelValue),
-      color: x.color || "#999999",
-      defaultColor: x.color || "#999999",
-      enabled: true,
-    }));
+    state.classes = items.map((x) => {
+      const pv = Number(x.pixelValue);
+      const raw = (x.name && (x.name["pt-BR"] || x.name["en-US"])) || ("Classe " + x.pixelValue);
+      return {
+        pv: pv,
+        label: (L.volume && STONE_LABELS[pv]) || raw,
+        color: x.color || "#999999",
+        defaultColor: x.color || "#999999",
+        enabled: true,
+      };
+    });
     renderClasses();
   }
 
@@ -451,7 +471,8 @@
     q.set("pixelValue", String(c.pv));
     q.set("dimensions", String(state.width));
     q.set("bounds", JSON.stringify(ringForBounds()));
-    if (L.depth) q.set("filters", JSON.stringify({ depth: state.depth }));
+    if (L.depths) q.set("filters", JSON.stringify({ depth: state.depth }));
+    else if (L.volume) q.set("filters", JSON.stringify({ volume: state.volume }));
     return API + "/" + PROJECT + "/maps/image.png?" + q.toString();
   }
 
@@ -487,10 +508,6 @@
       composed.width = W;
       composed.height = H;
       const ctx = composed.getContext("2d");
-      if ($("#toolWhiteBg").checked) {
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, W, H);
-      }
 
       set("Compondo a paleta…");
       imgs.forEach(({ c, img }) => {
@@ -505,14 +522,31 @@
         ctx.drawImage(tmp, 0, 0);
       });
 
-      let mapCanvas = composed;
-      if (state.mercator) {
-        set("Corrigindo a projeção…");
-        mapCanvas = warpToMercator(composed, W, H);
-      }
+      set("Corrigindo a projeção…");
+      const soil = warpToMercator(composed, W, H);
+      const MW = soil.width;
+      const MH = soil.height;
+      const mapCanvas = document.createElement("canvas");
+      mapCanvas.width = MW;
+      mapCanvas.height = MH;
       const mctx = mapCanvas.getContext("2d");
-      const MW = mapCanvas.width;
-      const MH = mapCanvas.height;
+
+      if ($("#toolWhiteBg").checked) {
+        mctx.fillStyle = "#ffffff";
+        mctx.fillRect(0, 0, MW, MH);
+      }
+
+      // A API recorta o raster com a geometria dela, que não coincide exatamente
+      // com a linha do território. Cortamos o raster pela mesma geometria usada
+      // no contorno, para ele não passar da delimitação.
+      mctx.save();
+      if (state.regionGeometry) {
+        mctx.beginPath();
+        pathGeometry(mctx, state.regionGeometry, MW, MH);
+        mctx.clip("evenodd");
+      }
+      mctx.drawImage(soil, 0, 0);
+      mctx.restore();
 
       if (state.regionGeometry && $("#toolRegionOutline").checked) {
         set("Desenhando limite do território…");
@@ -524,6 +558,9 @@
         drawOverlay(mctx, MW, MH);
       }
 
+      set("Desenhando escala e norte…");
+      drawScaleNorth(mctx, MW, MH);
+
       let final = mapCanvas;
       if ($("#toolLegend").checked) {
         final = withLegend(mapCanvas, selected);
@@ -533,7 +570,7 @@
       const prev = $("#toolPreview");
       prev.innerHTML = "";
       final.style.maxWidth = "100%";
-      final.style.maxHeight = "70vh";
+      final.style.maxHeight = "none";
       final.style.width = "auto";
       final.style.height = "auto";
       final.style.display = "block";
@@ -549,8 +586,8 @@
   }
 
   // A API entrega a imagem em projeção linear (graus), o que "achata" o mapa
-  // nas latitudes altas. Opcionalmente reprojetamos para Mercator, que é a
-  // projeção usada no mapa interativo da plataforma.
+  // nas latitudes altas. Reprojetamos sempre para Mercator, a mesma projeção
+  // usada no mapa interativo da plataforma.
   function merc(lat) {
     return Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
   }
@@ -592,15 +629,34 @@
 
   function project(lon, lat, W, H) {
     const b = state.bounds;
-    let y;
-    if (state.mercator) {
-      const yn = merc(b.n);
-      const ys = merc(b.s);
-      y = ((yn - merc(lat)) / (yn - ys)) * H;
-    } else {
-      y = ((b.n - lat) / (b.n - b.s)) * H;
+    const yn = merc(b.n);
+    const ys = merc(b.s);
+    return [
+      ((lon - b.w) / (b.e - b.w)) * W,
+      ((yn - merc(lat)) / (yn - ys)) * H,
+    ];
+  }
+
+  function pathRing(ctx, ring, W, H) {
+    if (!ring || !ring.length) return;
+    ring.forEach((pt, i) => {
+      const p = project(pt[0], pt[1], W, H);
+      if (i === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]);
+    });
+    ctx.closePath();
+  }
+
+  function pathGeometry(ctx, g, W, H) {
+    if (!g) return;
+    if (g.type === "GeometryCollection" && Array.isArray(g.geometries)) {
+      g.geometries.forEach((x) => pathGeometry(ctx, x, W, H));
+      return;
     }
-    return [((lon - b.w) / (b.e - b.w)) * W, y];
+    if (g.type === "Polygon") {
+      g.coordinates.forEach((ring) => pathRing(ctx, ring, W, H));
+    } else if (g.type === "MultiPolygon") {
+      g.coordinates.forEach((poly) => poly.forEach((ring) => pathRing(ctx, ring, W, H)));
+    }
   }
 
   function drawRing(ctx, ring, W, H) {
@@ -666,11 +722,103 @@
   function drawRegion(ctx, W, H) {
     if (!state.regionGeometry) return;
     ctx.save();
-    ctx.strokeStyle = "#7c2d12";
-    ctx.lineWidth = Math.max(2, Math.round((W / 800) * 2.5));
+    ctx.strokeStyle = "#3f3f3f";
+    ctx.lineWidth = Math.max(1.2, Math.round(W / 900));
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
-    strokeGeometry(ctx, state.regionGeometry, W, H, false, "#7c2d12");
+    strokeGeometry(ctx, state.regionGeometry, W, H, false, "#3f3f3f");
+    ctx.restore();
+  }
+
+  function niceDistance(m) {
+    const p = Math.pow(10, Math.floor(Math.log10(m)));
+    let best = p;
+    let bestErr = Infinity;
+    [1, 2, 2.5, 5, 10].forEach((v) => {
+      const c = v * p;
+      const err = Math.abs(Math.log(c / m));
+      if (err < bestErr) { bestErr = err; best = c; }
+    });
+    return best;
+  }
+
+  function distLabel(m) {
+    if (m >= 1000) {
+      const km = m / 1000;
+      const s = Number.isInteger(km)
+        ? km.toLocaleString("pt-BR")
+        : km.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      return s + " km";
+    }
+    return Math.round(m).toLocaleString("pt-BR") + " m";
+  }
+
+  function drawScaleNorth(ctx, W, H) {
+    const b = state.bounds;
+    const pad = Math.round(W * 0.035);
+    const fs = Math.max(10, Math.round(W / 80));
+    const lineW = Math.max(1.4, W / 600);
+    const x = pad;
+    const y = H - pad;
+    // Escala calculada na latitude em que a barra é desenhada (base do mapa),
+    // para ficar fiel aos elementos próximos a ela.
+    const scaleLat = invMerc(merc(b.n) - (y / H) * (merc(b.n) - merc(b.s)));
+    const mPerPx =
+      (6378137 * ((b.e - b.w) * Math.PI / 180) * Math.cos((scaleLat * Math.PI) / 180)) / W;
+    const dist = niceDistance(W * 0.07 * mPerPx);
+    const barW = Math.max(30, dist / mPerPx);
+
+    ctx.save();
+    ctx.font = "600 " + fs + "px system-ui, sans-serif";
+    ctx.textBaseline = "alphabetic";
+    const rightLabel = distLabel(dist);
+    const r = Math.max(11, Math.round(W / 42));
+    const cx = x + barW - ctx.measureText(rightLabel).width / 2;
+    const cy = y - Math.round(fs * 2.6) - r;
+
+    // Fundo branco suave para manter escala e norte legíveis sobre o mapa.
+    const left = x - Math.round(fs * 0.9);
+    const top = cy - r - Math.round(fs * 0.6);
+    const right = x + barW + Math.round(fs * 0.9);
+    const bottom = y + Math.round(fs * 0.6);
+    ctx.fillStyle = "rgba(255,255,255,0.9)";
+    ctx.beginPath();
+    if (ctx.roundRect) {
+      ctx.roundRect(left, top, right - left, bottom - top, Math.round(fs * 0.7));
+    } else {
+      ctx.rect(left, top, right - left, bottom - top);
+    }
+    ctx.fill();
+
+    ctx.strokeStyle = "#4a4a4a";
+    ctx.fillStyle = "#2f2f2f";
+    ctx.lineWidth = lineW;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + barW, y);
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, y + Math.round(fs * 0.55));
+    ctx.moveTo(x + barW, y);
+    ctx.lineTo(x + barW, y + Math.round(fs * 0.55));
+    ctx.stroke();
+
+    ctx.textAlign = "left";
+    ctx.fillText("0", x, y - Math.round(fs * 0.85));
+    ctx.textAlign = "right";
+    ctx.fillText(rightLabel, x + barW, y - Math.round(fs * 0.85));
+
+    ctx.strokeStyle = "#5c5c5c";
+    ctx.lineWidth = Math.max(1.2, W / 550);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#2f2f2f";
+    ctx.lineWidth = Math.max(2, W / 360);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + r * 0.5);
+    ctx.lineTo(cx, cy - r * 0.72);
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -732,14 +880,27 @@
     status("Pronto.");
   }
 
+  function fillDepthSelect(L) {
+    const sel = $("#toolDepth");
+    if (!sel) return;
+    sel.innerHTML = "";
+    if (!L.depths) return;
+    L.depths.forEach(([value, label]) => sel.add(new Option(label, value)));
+    if (!L.depths.some((x) => x[0] === state.depth)) state.depth = L.depths[0][0];
+    sel.value = state.depth;
+  }
+
   function refreshLayerUI() {
     const L = layer();
     const depthWrap = $("#toolDepthWrap");
-    if (depthWrap) depthWrap.hidden = !L.depth;
+    if (depthWrap) depthWrap.hidden = !L.depths;
+    const volumeWrap = $("#toolVolumeWrap");
+    if (volumeWrap) volumeWrap.hidden = !L.volume;
     const yearWrap = $("#toolYearWrap");
     if (yearWrap) yearWrap.hidden = !L.year;
     const row = $("#toolImgRow");
     if (row) row.classList.toggle("single", !L.year);
+    fillDepthSelect(L);
   }
 
   async function loadOverlay(file) {
@@ -784,20 +945,19 @@
 
     const depthSel = $("#toolDepth");
     if (depthSel) {
-      depthSel.innerHTML = "";
-      DEPTHS.forEach(([value, label]) => depthSel.add(new Option(label, value)));
-      depthSel.value = state.depth;
       depthSel.addEventListener("change", (e) => {
         state.depth = e.target.value;
         resetPreview();
       });
     }
 
-    const mercCb = $("#toolMercator");
-    if (mercCb) {
-      state.mercator = mercCb.checked;
-      mercCb.addEventListener("change", (e) => {
-        state.mercator = e.target.checked;
+    const volumeSel = $("#toolVolume");
+    if (volumeSel) {
+      volumeSel.innerHTML = "";
+      VOLUMES.forEach(([value, label]) => volumeSel.add(new Option(label, value)));
+      volumeSel.value = state.volume;
+      volumeSel.addEventListener("change", (e) => {
+        state.volume = e.target.value;
         resetPreview();
       });
     }
