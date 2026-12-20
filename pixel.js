@@ -2163,11 +2163,14 @@
     const ov = $("#overviewApp");
     const px = $("#pixelApp");
     const tr = $("#trainingApp");
+    const tl = $("#toolsApp");
     if (ov) ov.hidden = tab !== "overview";
     if (px) px.hidden = tab !== "pixels";
     if (tr) tr.hidden = tab !== "training";
+    if (tl) tl.hidden = tab !== "tools";
     document.body.classList.toggle("pixels", tab === "pixels");
     document.body.classList.toggle("training", tab === "training");
+    document.body.classList.toggle("tools", tab === "tools");
     $$(".tab-btn").forEach((b) => {
       const on = b.dataset.tab === tab;
       b.classList.toggle("active", on);
@@ -2183,8 +2186,13 @@
       requestAnimationFrame(() => {
         if (window.TRAINING_APP) window.TRAINING_APP.show();
       });
+    } else if (tab === "tools") {
+      if (location.hash !== "#tools") history.replaceState(null, "", "#tools");
+      requestAnimationFrame(() => {
+        if (window.TOOLS_APP) window.TOOLS_APP.show();
+      });
     } else {
-      if (location.hash === "#pixels" || location.hash === "#training") {
+      if (location.hash === "#pixels" || location.hash === "#training" || location.hash === "#tools") {
         history.replaceState(null, "", location.pathname + location.search);
       }
       requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
@@ -2348,6 +2356,7 @@
     }
     if (requestedAba === "pixels" || location.hash === "#pixels") switchTab("pixels");
     else if (requestedAba === "training" || location.hash === "#training") switchTab("training");
+    else if (requestedAba === "tools" || location.hash === "#tools") switchTab("tools");
     else switchTab("overview");
   }
 

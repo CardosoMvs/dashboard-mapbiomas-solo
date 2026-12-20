@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Editor de gráfico — Pontos de treinamento</title>
+<title>Editor de gráfico — Amostras de Treinamento</title>
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -213,7 +213,7 @@
 </main>
 <div id="empty">
   <h1>Nenhum gráfico recebido</h1>
-  <p>Esta aba foi aberta sem dados. Volte ao dashboard, aba <b>Pontos de treinamento</b>, e clique em <b>Editar</b> no gráfico que deseja personalizar.</p>
+  <p>Esta aba foi aberta sem dados. Volte ao dashboard, aba <b>Amostras de Treinamento</b>, e clique em <b>Editar</b> no gráfico que deseja personalizar.</p>
 </div>
 
 <script>
@@ -491,7 +491,7 @@
 
   function exportCsv() {
     const lines = [
-      "# Editor de gráfico — Pontos de treinamento (MapBiomas / C4)",
+      "# Editor de gráfico — Amostras de Treinamento (MapBiomas / C4)",
       "# Título: " + state.title,
       "# Subtítulo: " + state.subtitle,
       "# Estilo: " + (state.style === "box" ? "boxplot" : "barras (" + metricLabel() + ")"),

@@ -1,4 +1,4 @@
-/* Aba "Pontos de treinamento" — usa window.TRAINING_DATA + window.PIXEL_DATA */
+/* Aba "Amostras de Treinamento" — usa window.TRAINING_DATA + window.PIXEL_DATA */
 (() => {
   "use strict";
 
@@ -1661,7 +1661,7 @@
     }
     const style = rec.chartType === "box" ? "boxplot" : "barras";
     const lines = [
-      "# Pontos de treinamento — MapBiomas (C4 / Estoque de COS)",
+      "# Amostras de Treinamento — MapBiomas (C4 / Estoque de COS)",
       "# Gráfico: " + DIM_TITLE[dim],
       "# Métrica: Estoque de COS observado (t/ha); apenas amostras com Estoque de COS > 0",
       "# Estilo: " + style,

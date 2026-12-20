@@ -291,8 +291,10 @@
     const cov = D.meta.cobertura || { n: 0, total: MUNS.length, atualizado: "" };
     const pct = cov.total ? (100 * cov.n) / cov.total : 0;
     const badge = $("#covBadge");
-    badge.innerHTML = "<b>" + fmt0(cov.n) + "</b>/" + fmt0(cov.total) + " municípios";
-    if (cov.n < cov.total) badge.classList.add("warn");
+    if (badge) {
+      badge.innerHTML = "<b>" + fmt0(cov.n) + "</b>/" + fmt0(cov.total) + " municípios";
+      if (cov.n < cov.total) badge.classList.add("warn");
+    }
     $("#covBadge2").textContent = fmt0(cov.n) + "/" + fmt0(cov.total) + " municípios agregados";
     $("#covText").innerHTML = "<b>" + fmt0(cov.n) + "</b> de " + fmt0(cov.total) + " municípios agregados";
     $("#covBar").style.width = pct.toFixed(1) + "%";
