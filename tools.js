@@ -1,4 +1,4 @@
-/* Ferramentas — gerador de imagens do mapa de Estoque de COS (MapBiomas Solo C4) */
+/* Ferramentas — gerador de imagens dos mapas de solo do MapBiomas */
 (() => {
   "use strict";
 
@@ -7,13 +7,69 @@
   const TENANT = "mapbiomas";
   const PROJECT = "brazil";
   const TERRITORY = "0582a562-7ef9-419c-8d0f-02622b631f6b"; // Brasil (IBGE 2025)
-  const SUBTHEME = "soil_soil_organic_carbon_stock";
-  const LEGEND = "soil_soil_organic_carbon_stock_mapbiomas_soil_organic_carbon_stock";
   // Extremos do Brasil (N 5,27 / S -33,75 / O -73,99 / L -34,79) + folga de 0,25°
   const BRAZIL = { w: -74.25, s: -34.0, e: -34.55, n: 5.55 };
 
   const TYPE_LABEL = { 210: "Região", 214: "Estado", 230: "Município", 4: "Bioma" };
   const TYPE_PLURAL = { 210: "regiões", 214: "estados", 230: "municípios", 4: "biomas" };
+
+  const DEPTHS = [
+    ["000_010", "0–10 cm"], ["010_020", "10–20 cm"], ["020_030", "20–30 cm"],
+    ["030_040", "30–40 cm"], ["040_050", "40–50 cm"], ["050_060", "50–60 cm"],
+    ["060_070", "60–70 cm"], ["070_080", "70–80 cm"], ["080_090", "80–90 cm"],
+    ["090_100", "90–100 cm"],
+  ];
+
+  const LAYERS = {
+    cos: {
+      name: "Estoque de COS",
+      subtheme: "soil_soil_organic_carbon_stock",
+      legend: "soil_soil_organic_carbon_stock_mapbiomas_soil_organic_carbon_stock",
+      depth: false, year: true,
+    },
+    sand: {
+      name: "Areia",
+      subtheme: "soil_sand_fraction",
+      legend: "soil_sand_fraction_mapbiomas_sand",
+      depth: true, year: false,
+    },
+    silt: {
+      name: "Silte",
+      subtheme: "soil_silt_fraction",
+      legend: "soil_silt_fraction_mapbiomas_silt",
+      depth: true, year: false,
+    },
+    clay: {
+      name: "Argila",
+      subtheme: "soil_clay_fraction",
+      legend: "soil_clay_fraction_mapbiomas_clay",
+      depth: true, year: false,
+    },
+    tgroup: {
+      name: "Grupo textural",
+      subtheme: "soil_textural_group",
+      legend: "soil_textural_group_mapbiomas_textural_group",
+      depth: true, year: false,
+    },
+    tsubgroup: {
+      name: "Subgrupo textural",
+      subtheme: "soil_textural-subgroup-dv4fbh",
+      legend: "textural-subgroup-71a1fff2-826a-40a4-89e9-821daf156010",
+      depth: true, year: false,
+    },
+    tclass: {
+      name: "Classe textural",
+      subtheme: "soil_textural_class",
+      legend: "soil_textural_class_mapbiomas_textural_class",
+      depth: true, year: false,
+    },
+    stoniness: {
+      name: "Pedregosidade",
+      subtheme: "soil_stoniness",
+      legend: "soil_stoniness_mapbiomas_depth_to_stoniness",
+      depth: false, year: false,
+    },
+  };
 
   const state = {
     map: null,
@@ -23,6 +79,9 @@
     bounds: Object.assign({}, BRAZIL),
     year: 2025,
     width: 1600,
+    layer: "cos",
+    depth: "000_010",
+    mercator: true,
     classes: [],
     overlay: null,
     overlayName: "",
@@ -36,6 +95,28 @@
   };
 
   const fmtB = (v) => Number(v).toFixed(3);
+
+  const layer = () => LAYERS[state.layer] || LAYERS.cos;
+
+  function depthLabel() {
+    const d = DEPTHS.find((x) => x[0] === state.depth);
+    return d ? d[1] : "";
+  }
+
+  function legendTitle() {
+    const L = layer();
+    const parts = [L.name];
+    if (L.depth) parts.push(depthLabel());
+    if (L.year) parts.push(String(state.year));
+    return parts.join(" — ");
+  }
+
+  function exportName() {
+    const L = layer();
+    const parts = ["mapbiomas", state.layer];
+    if (L.depth) parts.push(state.depth.replace("_", "-"));
+    return parts.join("_") + ".png";
+  }
 
   function api(url) {
     return fetch(url, { headers: { "tenant-id": TENANT } }).then((r) => {
@@ -332,8 +413,11 @@
   }
 
   async function loadLegend() {
-    const res = await api(API + "/" + PROJECT + "/legends/by/key/" + LEGEND);
+    const L = layer();
+    const key = L.legend;
+    const res = await api(API + "/" + PROJECT + "/legends/by/key/" + encodeURIComponent(key));
     const j = await res.json();
+    if (layer().legend !== key) return; // trocou de camada durante o carregamento
     const items = (j.legend && j.legend.items ? j.legend.items : [])
       .filter((x) => x.pixelValue != null && Number(x.pixelValue) > 0)
       .sort((a, b) => Number(a.pixelValue) - Number(b.pixelValue));
@@ -358,14 +442,16 @@
   }
 
   function imageUrl(c) {
+    const L = layer();
     const q = new URLSearchParams();
     q.set("territoryId", state.territory ? state.territory.id : TERRITORY);
-    q.set("subthemeKey", SUBTHEME);
-    q.set("legendKey", LEGEND);
+    q.set("subthemeKey", L.subtheme);
+    q.set("legendKey", L.legend);
     q.set("year", String(state.year));
     q.set("pixelValue", String(c.pv));
     q.set("dimensions", String(state.width));
     q.set("bounds", JSON.stringify(ringForBounds()));
+    if (L.depth) q.set("filters", JSON.stringify({ depth: state.depth }));
     return API + "/" + PROJECT + "/maps/image.png?" + q.toString();
   }
 
@@ -419,19 +505,28 @@
         ctx.drawImage(tmp, 0, 0);
       });
 
+      let mapCanvas = composed;
+      if (state.mercator) {
+        set("Corrigindo a projeção…");
+        mapCanvas = warpToMercator(composed, W, H);
+      }
+      const mctx = mapCanvas.getContext("2d");
+      const MW = mapCanvas.width;
+      const MH = mapCanvas.height;
+
       if (state.regionGeometry && $("#toolRegionOutline").checked) {
         set("Desenhando limite do território…");
-        drawRegion(ctx, W, H);
+        drawRegion(mctx, MW, MH);
       }
 
       if (state.overlay) {
         set("Desenhando contorno…");
-        drawOverlay(ctx, W, H);
+        drawOverlay(mctx, MW, MH);
       }
 
-      let final = composed;
+      let final = mapCanvas;
       if ($("#toolLegend").checked) {
-        final = withLegend(composed, selected);
+        final = withLegend(mapCanvas, selected);
       }
 
       state.canvas = final;
@@ -453,15 +548,59 @@
     }
   }
 
-  // A API entrega a imagem em projeção linear (graus): a altura é proporcional
-  // ao intervalo de latitude, sem correção de Mercator. O contorno deve usar a
-  // mesma projeção para coincidir com o mapa.
+  // A API entrega a imagem em projeção linear (graus), o que "achata" o mapa
+  // nas latitudes altas. Opcionalmente reprojetamos para Mercator, que é a
+  // projeção usada no mapa interativo da plataforma.
+  function merc(lat) {
+    return Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+  }
+
+  function invMerc(y) {
+    return (2 * Math.atan(Math.exp(y)) - Math.PI / 2) * (180 / Math.PI);
+  }
+
+  function mercatorHeight(W) {
+    const b = state.bounds;
+    const lonSpan = ((b.e - b.w) * Math.PI) / 180;
+    return Math.round((W * (merc(b.n) - merc(b.s))) / lonSpan);
+  }
+
+  function warpToMercator(src, W, H) {
+    const b = state.bounds;
+    const yn = merc(b.n);
+    const ys = merc(b.s);
+    const outH = mercatorHeight(W);
+    const srcCtx = src.getContext("2d");
+    const srcData = srcCtx.getImageData(0, 0, W, H);
+    const out = document.createElement("canvas");
+    out.width = W;
+    out.height = outH;
+    const outCtx = out.getContext("2d");
+    const outData = outCtx.createImageData(W, outH);
+    const rowBytes = W * 4;
+    for (let y = 0; y < outH; y++) {
+      const lat = invMerc(yn - (((y + 0.5) / outH) * (yn - ys)));
+      let sy = Math.round(((b.n - lat) / (b.n - b.s)) * H - 0.5);
+      if (sy < 0) sy = 0;
+      if (sy >= H) sy = H - 1;
+      const srcOff = sy * rowBytes;
+      outData.data.set(srcData.data.subarray(srcOff, srcOff + rowBytes), y * rowBytes);
+    }
+    outCtx.putImageData(outData, 0, 0);
+    return out;
+  }
+
   function project(lon, lat, W, H) {
     const b = state.bounds;
-    return [
-      ((lon - b.w) / (b.e - b.w)) * W,
-      ((b.n - lat) / (b.n - b.s)) * H,
-    ];
+    let y;
+    if (state.mercator) {
+      const yn = merc(b.n);
+      const ys = merc(b.s);
+      y = ((yn - merc(lat)) / (yn - ys)) * H;
+    } else {
+      y = ((b.n - lat) / (b.n - b.s)) * H;
+    }
+    return [((lon - b.w) / (b.e - b.w)) * W, y];
   }
 
   function drawRing(ctx, ring, W, H) {
@@ -559,7 +698,7 @@
     ctx.drawImage(image, 0, 0);
     ctx.fillStyle = "#191919";
     ctx.font = "700 " + Math.round(fs * 1.15) + "px system-ui, sans-serif";
-    ctx.fillText("Estoque de COS — " + state.year, pad, image.height + pad + fs);
+    ctx.fillText(legendTitle(), pad, image.height + pad + fs);
     ctx.font = fs + "px system-ui, sans-serif";
     const colW = Math.floor((W - pad * 2) / cols);
     selected.forEach((c, i) => {
@@ -582,6 +721,25 @@
   function status(t) {
     const el = $("#toolStatus");
     if (el) el.textContent = t;
+  }
+
+  function resetPreview() {
+    state.canvas = null;
+    const prev = $("#toolPreview");
+    if (prev) prev.innerHTML = '<div class="tr-empty">Gere uma imagem para ver a prévia.</div>';
+    const dl = $("#toolDownload");
+    if (dl) dl.disabled = true;
+    status("Pronto.");
+  }
+
+  function refreshLayerUI() {
+    const L = layer();
+    const depthWrap = $("#toolDepthWrap");
+    if (depthWrap) depthWrap.hidden = !L.depth;
+    const yearWrap = $("#toolYearWrap");
+    if (yearWrap) yearWrap.hidden = !L.year;
+    const row = $("#toolImgRow");
+    if (row) row.classList.toggle("single", !L.year);
   }
 
   async function loadOverlay(file) {
@@ -623,6 +781,42 @@
     if (width) {
       width.addEventListener("change", (e) => { state.width = Number(e.target.value); });
     }
+
+    const depthSel = $("#toolDepth");
+    if (depthSel) {
+      depthSel.innerHTML = "";
+      DEPTHS.forEach(([value, label]) => depthSel.add(new Option(label, value)));
+      depthSel.value = state.depth;
+      depthSel.addEventListener("change", (e) => {
+        state.depth = e.target.value;
+        resetPreview();
+      });
+    }
+
+    const mercCb = $("#toolMercator");
+    if (mercCb) {
+      state.mercator = mercCb.checked;
+      mercCb.addEventListener("change", (e) => {
+        state.mercator = e.target.checked;
+        resetPreview();
+      });
+    }
+
+    const layerSel = $("#toolLayer");
+    if (layerSel) {
+      state.layer = layerSel.value || "cos";
+      layerSel.addEventListener("change", async (e) => {
+        state.layer = e.target.value;
+        refreshLayerUI();
+        resetPreview();
+        try {
+          await loadLegend();
+        } catch (err) {
+          status("Falha ao carregar legenda: " + (err.message || err));
+        }
+      });
+    }
+    refreshLayerUI();
     initMap();
     updateBoundsUI();
     loadLegend().catch((e) => status("Falha ao carregar legenda: " + (e.message || e)));
@@ -680,7 +874,7 @@
     $("#toolDownload").addEventListener("click", () => {
       if (!state.canvas) return;
       state.canvas.toBlob((blob) => {
-        if (blob) downloadBlob("estoque_cos_" + state.year + ".png", blob);
+        if (blob) downloadBlob(exportName(), blob);
       }, "image/png");
     });
     $("#toolOverlay").addEventListener("change", (e) => loadOverlay(e.target.files[0]));

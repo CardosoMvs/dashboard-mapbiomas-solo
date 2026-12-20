@@ -722,51 +722,85 @@
 
 <div class="app training-app tools-app" id="toolsApp" hidden>
   <aside class="sidebar">
-    <div class="card">
-      <div class="side-title">Gerador de Imagens</div>
-      <div class="hint">Mapa de Estoque de COS (MapBiomas Solo C4) com recorte, ano, paleta e contornos.</div>
-      <div class="field"><label for="toolTerritoryType">Recorte por território</label>
-        <select id="toolTerritoryType">
-          <option value="213" selected>Brasil</option>
-          <option value="210">Regiões</option>
-          <option value="214">Estados</option>
-          <option value="230">Municípios</option>
-          <option value="4">Biomas</option>
-        </select></div>
-      <div class="field" id="toolTerritorySearchWrap" hidden>
-        <label for="toolTerritorySearch">Buscar município</label>
-        <input id="toolTerritorySearch" type="search" placeholder="Ex.: Campinas (mín. 3 letras)">
+    <div class="card tools-panel">
+      <div class="side-title">Gerador de imagens</div>
+
+      <div class="tool-section first">
+        <h3>1 · Recorte</h3>
+        <div class="field"><label for="toolTerritoryType">Tipo de território</label>
+          <select id="toolTerritoryType">
+            <option value="213" selected>Brasil</option>
+            <option value="210">Regiões</option>
+            <option value="214">Estados</option>
+            <option value="230">Municípios</option>
+            <option value="4">Biomas</option>
+          </select></div>
+        <div class="field" id="toolTerritorySearchWrap" hidden>
+          <label for="toolTerritorySearch">Buscar município</label>
+          <input id="toolTerritorySearch" type="search" placeholder="Ex.: Campinas (mín. 3 letras)">
+        </div>
+        <div class="field"><label for="toolTerritory">Território</label>
+          <select id="toolTerritory"><option value="">Brasil inteiro</option></select></div>
+        <label class="px-check"><input type="checkbox" id="toolRegionOutline" checked> Desenhar o limite do território</label>
+        <div class="note" id="toolTerritoryNote">Escolha um bioma, estado ou município para recortar.</div>
+        <div class="tool-btn-row">
+          <button id="toolDraw" class="px-btn" type="button">Desenhar retângulo</button>
+          <button id="toolBrazil" class="px-btn" type="button">Brasil inteiro</button>
+        </div>
+        <div class="note tool-area" id="toolBounds">Área: Brasil inteiro</div>
       </div>
-      <div class="field"><label for="toolTerritory">Território</label>
-        <select id="toolTerritory"><option value="">Brasil inteiro</option></select></div>
-      <label class="px-check"><input type="checkbox" id="toolRegionOutline" checked> Desenhar limite do território</label>
-      <div class="note" id="toolTerritoryNote">Escolha um bioma, estado ou município para recortar.</div>
-      <div class="field"><label for="toolYear">Ano</label><select id="toolYear"></select></div>
-      <div class="field"><label for="toolWidth">Resolução (lado maior)</label>
-        <select id="toolWidth">
-          <option value="800">800 px</option>
-          <option value="1200">1.200 px</option>
-          <option value="1600" selected>1.600 px</option>
-          <option value="2000">2.000 px</option>
-          <option value="3000">3.000 px</option>
-        </select></div>
-      <label class="px-check"><input type="checkbox" id="toolWhiteBg" checked> Fundo branco</label>
-      <label class="px-check"><input type="checkbox" id="toolLegend" checked> Incluir legenda na imagem</label>
-      <button id="toolDraw" class="px-btn" type="button">Desenhar recorte no mapa</button>
-      <button id="toolBrazil" class="px-btn" type="button">Brasil inteiro</button>
-      <div class="note" id="toolBounds">Área: Brasil inteiro</div>
-      <div class="field"><label for="toolOverlay">Contorno (shapefile .zip ou GeoJSON)</label>
-        <input type="file" id="toolOverlay" accept=".zip,.geojson,.json"></div>
-      <div class="row2">
-        <div class="field"><label for="toolOverlayColor">Cor do contorno</label>
-          <input type="color" id="toolOverlayColor" value="#111827"></div>
-        <div class="field"><label for="toolOverlayWidth">Espessura</label>
-          <input type="number" id="toolOverlayWidth" value="2" min="1" max="12"></div>
+
+      <div class="tool-section">
+        <h3>2 · Imagem</h3>
+        <div class="field"><label for="toolLayer">Camada</label>
+          <select id="toolLayer">
+            <option value="cos" selected>Estoque de COS</option>
+            <option value="sand">Areia</option>
+            <option value="silt">Silte</option>
+            <option value="clay">Argila</option>
+            <option value="tgroup">Grupo textural</option>
+            <option value="tsubgroup">Subgrupo textural</option>
+            <option value="tclass">Classe textural</option>
+            <option value="stoniness">Pedregosidade</option>
+          </select></div>
+        <div class="field" id="toolDepthWrap" hidden>
+          <label for="toolDepth">Profundidade</label>
+          <select id="toolDepth"></select></div>
+        <div class="row2" id="toolImgRow">
+          <div class="field" id="toolYearWrap"><label for="toolYear">Ano</label><select id="toolYear"></select></div>
+          <div class="field"><label for="toolWidth">Resolução</label>
+            <select id="toolWidth">
+              <option value="800">800 px</option>
+              <option value="1200">1.200 px</option>
+              <option value="1600" selected>1.600 px</option>
+              <option value="2000">2.000 px</option>
+              <option value="3000">3.000 px</option>
+            </select></div>
+        </div>
+        <label class="px-check"><input type="checkbox" id="toolWhiteBg" checked> Fundo branco</label>
+        <label class="px-check"><input type="checkbox" id="toolLegend" checked> Incluir legenda na imagem</label>
+        <label class="px-check"><input type="checkbox" id="toolMercator" checked> Projeção Mercator</label>
       </div>
-      <label class="px-check"><input type="checkbox" id="toolOverlayFill"> Preencher contorno</label>
-      <button id="toolGenerate" class="px-btn primary" type="button">Gerar imagem</button>
-      <div class="note" id="toolStatus">Pronto.</div>
+
+      <div class="tool-section">
+        <h3>3 · Contorno (opcional)</h3>
+        <div class="field"><label for="toolOverlay">Shapefile .zip ou GeoJSON</label>
+          <input type="file" id="toolOverlay" accept=".zip,.geojson,.json"></div>
+        <div class="row2">
+          <div class="field"><label for="toolOverlayColor">Cor</label>
+            <input type="color" id="toolOverlayColor" value="#111827"></div>
+          <div class="field"><label for="toolOverlayWidth">Espessura</label>
+            <input type="number" id="toolOverlayWidth" value="2" min="1" max="12"></div>
+        </div>
+        <label class="px-check"><input type="checkbox" id="toolOverlayFill"> Preencher contorno</label>
+      </div>
+
+      <div class="tool-section tool-generate">
+        <button id="toolGenerate" class="px-btn primary" type="button">Gerar imagem</button>
+        <div class="note" id="toolStatus">Pronto.</div>
+      </div>
     </div>
+
     <div class="card">
       <div class="side-title">Classes e cores</div>
       <div id="toolClasses" class="tool-classes"></div>
@@ -778,12 +812,12 @@
     <section class="hero pixel-hero">
       <div class="hero-copy">
         <h1>Ferramentas <span class="unit">gerador de imagens</span></h1>
-        <p class="lede">Gere um PNG em alta resolução do mapa de Estoque de COS, com recorte, ano, paleta e contornos.</p>
+        <p class="lede">Gere um PNG em alta resolução dos mapas de solo do MapBiomas — COS, areia, silte, argila, textura e pedregosidade — com recorte, paleta e contornos.</p>
       </div>
     </section>
     <div class="grid">
       <section class="card span2">
-        <div class="card-head"><div><h2>Recorte no mapa</h2><p>Clique em “Desenhar recorte” e arraste um retângulo sobre a área desejada.</p></div><span class="px-badge" id="toolAreaBadge">Brasil inteiro</span></div>
+        <div class="card-head"><div><h2>Recorte no mapa</h2><p>Escolha o território na lateral ou clique em “Desenhar retângulo” e arraste sobre o mapa.</p></div><span class="px-badge" id="toolAreaBadge">Brasil inteiro</span></div>
         <div class="chart map tool-map" id="toolMap"></div>
       </section>
       <section class="card span2">

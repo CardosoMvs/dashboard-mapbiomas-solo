@@ -417,7 +417,22 @@ a.px-badge:hover{color:var(--accent);border-color:color-mix(in srgb,var(--accent
 }
 
 /* Aba Ferramentas — gerador de imagens */
+.tools-app{grid-template-columns:322px minmax(0,1fr)}
 .tools-app .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tools-app .row2.single{grid-template-columns:1fr}
+.tools-panel .side-title{margin-bottom:2px}
+.tool-section{border-top:1px solid var(--border);margin:0 -16px;padding:14px 16px 4px}
+.tool-section.first{border-top:0;margin-top:8px;padding-top:0}
+.tool-section h3{margin:0 0 10px;font-size:10px;font-weight:800;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--muted)}
+.tool-section .field:last-child{margin-bottom:8px}
+.tool-section .note{margin-top:6px}
+.tool-btn-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:2px 0 4px}
+.tool-btn-row .px-btn{display:block;width:100%;padding:7px 6px;font-size:11px}
+.tool-area{font-size:10px;line-height:1.4;margin:0}
+.tools-panel .tool-generate{padding-bottom:2px}
+.tools-panel .tool-generate .px-btn{display:block;width:100%;padding:11px 12px;font-size:13px}
+.tools-panel .tool-generate .note{margin-top:8px}
 .tool-map{height:520px;width:100%}
 .tool-preview{min-height:260px;display:flex;align-items:center;justify-content:center;background:var(--surface-2);
   border:1px dashed var(--border);border-radius:10px;padding:8px;overflow:auto}
