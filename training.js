@@ -217,6 +217,7 @@
   let lightLayer = null;
   let pointsLayer = null;
   let selectedLayer = null;
+  let selectedMarker = null;
   const dimCharts = new Map();
   let renderer = null;
   let textureChart = null;
@@ -298,13 +299,35 @@
     return map;
   }
 
+  // Quanto menos pontos no recorte, maiores as bolinhas — inclusive em zoom
+  // afastado, para que um conjunto pequeno não desapareça no mapa.
+  function normalMarkerRadius(zoom) {
+    return zoom >= 12 ? 6 : zoom >= 9 ? 4.5 : zoom >= 6 ? 3.2 : 2.2;
+  }
+
+  function markerBaseRadius(count, zoom, selected) {
+    const base = normalMarkerRadius(zoom);
+    // Com um ponto selecionado, o mapa volta ao tamanho normal para mostrar
+    // com precisão onde o ponto está.
+    if (selected) return base;
+    let factor = 1;
+    if (count <= 5) factor = 5.5;
+    else if (count <= 10) factor = 5;
+    else if (count <= 30) factor = 4.2;
+    else if (count <= 100) factor = 3.2;
+    else if (count <= 300) factor = 2.5;
+    else if (count <= 1000) factor = 2;
+    else if (count <= 5000) factor = 1.55;
+    else if (count <= 20000) factor = 1.25;
+    return Math.min(18, base * factor);
+  }
+
   function applyMarkerSizes() {
     if (!map) return;
     const z = map.getZoom();
-    const base = z >= 12 ? 6 : z >= 9 ? 4.5 : z >= 6 ? 3.2 : 2.2;
-    mapMarkers.forEach(({ marker, p }) => {
-      marker.setRadius(base);
-    });
+    const radius = markerBaseRadius(lastMapPoints.length, z, !!state.selected);
+    mapMarkers.forEach(({ marker }) => marker.setRadius(radius));
+    if (selectedMarker) selectedMarker.setRadius(Math.max(6, normalMarkerRadius(z) + 2));
   }
 
   const HOVER_CELL = 24;
@@ -360,7 +383,8 @@
         }
       }
     }
-    const threshold = map.getZoom() >= 10 ? 14 : 10;
+    const threshold = Math.max(map.getZoom() >= 10 ? 14 : 10,
+      markerBaseRadius(lastMapPoints.length, map.getZoom(), !!state.selected));
     if (best && bestD <= threshold * threshold) {
       if (best !== hoverPoint) {
         hoverPoint = best;
@@ -383,7 +407,8 @@
       const d = q.distanceTo(cp);
       if (d < bestD) { bestD = d; best = p; }
     });
-    const threshold = map.getZoom() >= 10 ? 18 : 12;
+    const threshold = Math.max(map.getZoom() >= 10 ? 18 : 12,
+      markerBaseRadius(lastMapPoints.length, map.getZoom(), !!state.selected) + 4);
     if (best && bestD <= threshold) selectPoint(best);
   }
 
@@ -400,7 +425,7 @@
     mapMarkers = [];
     lastMapPoints = pts;
     const z = map.getZoom();
-    const baseR = z >= 12 ? 6 : z >= 9 ? 4.5 : z >= 6 ? 3.2 : 2.2;
+    const baseR = markerBaseRadius(pts.length, z, !!state.selected);
     const markers = pts.map((p) => {
       const color = state.color === "classe" ? usoColor(p.classe) : cosColor(p.cos);
       const marker = L.circleMarker([p.lat, p.lon], {
@@ -1240,6 +1265,8 @@
   function clearSelection() {
     state.selected = null;
     if (selectedLayer) selectedLayer.clearLayers();
+    selectedMarker = null;
+    if (applyMarkerSizes) applyMarkerSizes();
     hideMapHover();
     setSelectedView(false);
     renderPoint(null);
@@ -1260,12 +1287,14 @@
       renderLegend(filtered());
     }
     state.selected = p;
+    if (applyMarkerSizes) applyMarkerSizes();
     setSelectedView(true);
     renderPoint(p);
     ensureMap();
     selectedLayer.clearLayers();
-    L.circleMarker([p.lat, p.lon], {
-      radius: 8,
+    const selR = Math.max(6, normalMarkerRadius(map.getZoom()) + 2);
+    selectedMarker = L.circleMarker([p.lat, p.lon], {
+      radius: selR,
       color: "#111827",
       weight: 2,
       fillColor: "#ffffff",
