@@ -575,7 +575,6 @@
           <div class="px-note" id="pxInspectorNote"></div>
         </section>
       </div>
-    </div>
   </main>
 </div>
 
@@ -742,16 +741,18 @@
         <div class="field"><label for="toolTerritory">Território</label>
           <select id="toolTerritory"><option value="">Brasil inteiro</option></select></div>
         <label class="px-check"><input type="checkbox" id="toolRegionOutline" checked> Desenhar o limite do território</label>
-        <div class="note" id="toolTerritoryNote">Escolha um bioma, estado ou município para recortar.</div>
-        <div class="tool-btn-row">
-          <button id="toolDraw" class="px-btn" type="button">Desenhar retângulo</button>
-          <button id="toolBrazil" class="px-btn" type="button">Brasil inteiro</button>
+        <div id="toolTerritoryTools">
+          <div class="note" id="toolTerritoryNote">Escolha um bioma, estado ou município para recortar.</div>
+          <div class="tool-btn-row">
+            <button id="toolDraw" class="px-btn" type="button">Desenhar retângulo</button>
+            <button id="toolBrazil" class="px-btn" type="button">Brasil inteiro</button>
+          </div>
         </div>
         <div class="note tool-area" id="toolBounds">Área: Brasil inteiro</div>
       </div>
 
       <div class="tool-section">
-        <h3>2 · Imagem</h3>
+        <h3>2 · Camada</h3>
         <div class="field"><label for="toolLayer">Camada</label>
           <select id="toolLayer">
             <option value="cos" selected>Estoque de COS</option>
@@ -769,8 +770,12 @@
         <div class="field" id="toolVolumeWrap" hidden>
           <label for="toolVolume">Limiar de volume</label>
           <select id="toolVolume"></select></div>
-        <div class="row2" id="toolImgRow">
-          <div class="field" id="toolYearWrap"><label for="toolYear">Ano</label><select id="toolYear"></select></div>
+        <div class="field" id="toolYearWrap"><label for="toolYear">Ano</label><select id="toolYear"></select></div>
+      </div>
+
+      <div class="tool-section">
+        <h3>3 · Saída</h3>
+        <div class="row2">
           <div class="field"><label for="toolWidth">Resolução</label>
             <select id="toolWidth">
               <option value="800">800 px</option>
@@ -779,38 +784,89 @@
               <option value="2000">2.000 px</option>
               <option value="3000">3.000 px</option>
             </select></div>
+          <div class="field"><label for="toolBgColor">Cor do fundo</label>
+            <input type="color" id="toolBgColor" value="#ffffff"></div>
         </div>
-        <label class="px-check"><input type="checkbox" id="toolWhiteBg" checked> Fundo branco</label>
-        <label class="px-check"><input type="checkbox" id="toolLegend" checked> Incluir legenda na imagem</label>
+        <label class="px-check"><input type="checkbox" id="toolLegend" checked> Incluir legenda</label>
+        <label class="px-check"><input type="checkbox" id="toolScale" checked> Escala e norte</label>
+        <div class="field"><label for="toolTitle">Título da imagem</label>
+          <input id="toolTitle" type="text" placeholder="Automático"></div>
       </div>
 
       <div class="tool-section">
-        <h3>3 · Contorno (opcional)</h3>
-        <div class="field"><label for="toolOverlay">Shapefile .zip ou GeoJSON</label>
+        <h3>4 · Contornos (opcional)</h3>
+        <div class="ov-list">
+          <div class="ov-row">
+            <label class="px-check"><input type="checkbox" id="toolOvBrazil"> Brasil</label>
+            <input type="color" id="toolOvBrazilColor" value="#000000" title="Cor">
+            <input type="number" id="toolOvBrazilWidth" value="2" min="1" max="12" title="Espessura">
+          </div>
+          <div class="ov-row">
+            <label class="px-check"><input type="checkbox" id="toolOvBiomes"> Biomas</label>
+            <input type="color" id="toolOvBiomesColor" value="#000000" title="Cor">
+            <input type="number" id="toolOvBiomesWidth" value="2" min="1" max="12" title="Espessura">
+          </div>
+          <div class="ov-row">
+            <label class="px-check"><input type="checkbox" id="toolOvStates"> Estados</label>
+            <input type="color" id="toolOvStatesColor" value="#000000" title="Cor">
+            <input type="number" id="toolOvStatesWidth" value="2" min="1" max="12" title="Espessura">
+          </div>
+          <div class="ov-row">
+            <label class="px-check"><input type="checkbox" id="toolOvRegions"> Regiões</label>
+            <input type="color" id="toolOvRegionsColor" value="#000000" title="Cor">
+            <input type="number" id="toolOvRegionsWidth" value="2" min="1" max="12" title="Espessura">
+          </div>
+        </div>
+        <label class="px-check"><input type="checkbox" id="toolOvFill"> Preencher áreas</label>
+        <div class="hint">Preencher pinta o interior dos polígonos com a cor e a intensidade escolhidas.</div>
+        <div class="row2" id="toolFillStyleWrap" hidden>
+          <div class="field"><label for="toolFillColor">Cor do preenchimento</label>
+            <input type="color" id="toolFillColor" value="#111827"></div>
+          <div class="field"><label for="toolFillOpacity">Intensidade (%)</label>
+            <input type="number" id="toolFillOpacity" value="18" min="1" max="100"></div>
+        </div>
+
+        <div class="field"><label for="toolOverlay">Arquivo próprio (.zip ou GeoJSON)</label>
           <input type="file" id="toolOverlay" accept=".zip,.geojson,.json"></div>
-        <div class="row2">
-          <div class="field"><label for="toolOverlayColor">Cor</label>
-            <input type="color" id="toolOverlayColor" value="#111827"></div>
-          <div class="field"><label for="toolOverlayWidth">Espessura</label>
+        <div class="hint" id="toolFileHint">Escolha um arquivo para definir cor e espessura.</div>
+        <div class="row2" id="toolFileStyleWrap" hidden>
+          <div class="field"><label for="toolOverlayColor">Cor do arquivo</label>
+            <input type="color" id="toolOverlayColor" value="#000000"></div>
+          <div class="field"><label for="toolOverlayWidth">Espessura do arquivo</label>
             <input type="number" id="toolOverlayWidth" value="2" min="1" max="12"></div>
         </div>
-        <label class="px-check"><input type="checkbox" id="toolOverlayFill"> Preencher contorno</label>
+        <div class="note" id="toolOvNote">Contornos aparecem no mapa e no PNG.</div>
       </div>
 
       <div class="tool-section tool-generate">
+        <h3>5 · Imagem (PNG)</h3>
         <button id="toolGenerate" class="px-btn primary" type="button">Gerar imagem</button>
         <div class="note" id="toolStatus">Pronto.</div>
       </div>
+
+      <div class="tool-section" id="toolGifSection" hidden>
+        <h3>6 · Animação (GIF)</h3>
+        <div class="row2">
+          <div class="field"><label for="toolGifStart">Início</label><select id="toolGifStart"></select></div>
+          <div class="field"><label for="toolGifEnd">Fim</label><select id="toolGifEnd"></select></div>
+        </div>
+        <div class="field"><label for="toolGifDelay">Duração do quadro (ms)</label>
+          <input type="number" id="toolGifDelay" value="350" min="100" max="2000" step="50"></div>
+        <div class="hint">O GIF usa 600 px e o recorte atual; intervalos longos demoram.</div>
+        <button id="toolGifGenerate" class="px-btn" type="button">Gerar GIF</button>
+        <div class="note" id="toolGifStatus">Escolha o intervalo de anos.</div>
+        <button id="toolGifDownload" class="px-btn primary" type="button" disabled>Baixar GIF</button>
+      </div>
     </div>
 
-    <div class="card">
-      <div class="side-title">Classes e cores</div>
-      <div id="toolClasses" class="tool-classes"></div>
-      <button id="toolResetColors" class="px-btn" type="button">Restaurar cores padrão</button>
-      <div class="hint">Marque/desmarque classes e edite a cor de cada uma.</div>
-    </div>
   </aside>
   <main class="main">
+    <div class="tool-tabs" role="tablist">
+      <button class="tab-btn active" data-tooltab="gen" type="button">Gerador de mapas</button>
+      <button class="tab-btn" data-tooltab="charts" type="button">Gráficos gerais</button>
+    </div>
+
+    <div id="toolViewGen">
     <section class="hero pixel-hero">
       <div class="hero-copy">
         <h1>Ferramentas <span class="unit">gerador de imagens</span></h1>
@@ -820,15 +876,66 @@
     <div class="grid">
       <section class="card span2">
         <div class="card-head"><div><h2>Recorte no mapa</h2><p>A camada selecionada aparece como prévia no mapa; escolha o território na lateral ou desenhe um retângulo.</p></div><span class="px-badge" id="toolAreaBadge">Brasil inteiro</span></div>
-        <div class="chart map tool-map" id="toolMap"></div>
+        <div class="tool-map-row">
+          <div class="chart map tool-map" id="toolMap"></div>
+          <div class="tool-class-panel">
+            <div class="side-title">Classes e cores</div>
+            <div id="toolClasses" class="tool-classes"></div>
+            <button id="toolResetColors" class="px-btn" type="button">Restaurar cores padrão</button>
+            <div class="hint">Marque/desmarque classes e edite a cor de cada uma.</div>
+          </div>
+        </div>
       </section>
       <section class="card span2">
         <div class="card-head"><div><h2>Prévia da imagem</h2><p>Prévia ajustada à largura da tela; o PNG é baixado na resolução escolhida.</p></div><button id="toolDownload" class="px-btn primary" type="button" disabled>Baixar PNG</button></div>
         <div id="toolPreview" class="tool-preview"><div class="tr-empty">Gere uma imagem para ver a prévia.</div></div>
       </section>
     </div>
+      </div>
+
+    <div id="toolViewCharts" hidden>
+
+      <section class="hero pixel-hero">
+        <div class="hero-copy">
+          <h1>Gráficos gerais <span class="unit">COS · MapBiomas Solo</span></h1>
+          <p class="lede">Distribuições e comparativos de estoque de COS para materiais de divulgação.</p>
+        </div>
+      </section>
+      <div class="charts-grid">
+        <section class="card chart-card">
+          <div class="card-head">
+            <div><h2>Massa de COS por cobertura e uso</h2><p>Gt de COS por classe agrupada.</p></div>
+            <select id="chartUsoYear" class="px-select-inline">
+              <option value="2025">2025</option>
+              <option value="2024">2024</option>
+            </select>
+            <div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-chart-export="uso" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-chart-export="uso" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button></div>
+          </div>
+          <div class="chart-box" id="chartUso"></div>
+        </section>
+        <section class="card chart-card">
+          <div class="card-head"><div><h2>Área por classe de COS</h2><p>Percentual da área e Mha em 2025.</p></div><div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-chart-export="classes" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-chart-export="classes" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button></div></div>
+          <div class="chart-box" id="chartClasses"></div>
+        </section>
+        <section class="card chart-card">
+          <div class="card-head"><div><h2>COS médio nos biomas</h2><p>t/ha em 2025.</p></div><div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-chart-export="biomas_media" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-chart-export="biomas_media" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button></div></div>
+          <div class="chart-box" id="chartBiomasMedia"></div>
+        </section>
+        <section class="card chart-card">
+          <div class="card-head"><div><h2>Massa de COS nos biomas</h2><p>Gt em 2025.</p></div><div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-chart-export="biomas_massa" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-chart-export="biomas_massa" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button></div></div>
+          <div class="chart-box" id="chartBiomasMassa"></div>
+        </section>
+        <section class="card chart-card span2">
+          <div class="card-head"><div><h2>Amostras de COS por bioma</h2><p>Número de amostras de treinamento e participação (%).</p></div><div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-chart-export="amostras" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-chart-export="amostras" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button></div></div>
+          <div class="chart-box" id="chartAmostras"></div>
+        </section>
+      </div>
+      <div class="charts-note" id="chartsNote"></div>
+          </div>
   </main>
 </div>
+
+
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
@@ -880,6 +987,8 @@
     return loadScript("training.js");
   }).then(function () {
     return loadScript("chart_edit_hook.js");
+  }).then(function () {
+    return loadScript("graficos_data.js");
   }).then(function () {
     return loadScript("tools.js");
   }).then(function () {

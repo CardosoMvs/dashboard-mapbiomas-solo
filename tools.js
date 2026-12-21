@@ -27,6 +27,13 @@
 
   const VOLUMES = [["50", "50%"], ["90", "90%"]];
 
+  const OV_DEFS = {
+    brazil: { name: "Brasil", categoryId: 213, color: "#000000" },
+    biomes: { name: "Biomas", categoryId: 4, color: "#000000" },
+    states: { name: "Estados", categoryId: 214, color: "#000000" },
+    regions: { name: "Regiões", categoryId: 210, color: "#000000" },
+  };
+
   // A legenda da pedregosidade traz frases longas; encurtamos para caber no mapa.
   const STONE_LABELS = {
     1: "0–10 cm", 2: "10–20 cm", 3: "20–30 cm", 4: "30–40 cm", 5: "40–50 cm",
@@ -109,6 +116,17 @@
     previewLayer: null,
     previewSeq: 0,
     previewTimer: 0,
+    overlayCats: { biomes: false, states: false, regions: false },
+    overlayGeo: {},
+    overlayJobs: {},
+    overlayLayers: {},
+    gifBusy: false,
+    gifBlob: null,
+    gifName: "",
+    toolView: "gen",
+    charts: [],
+    chartUso: null,
+    chartsReady: false,
   };
 
   const fmtB = (v) => Number(v).toFixed(3);
@@ -469,14 +487,14 @@
     return [[[b.w, b.s], [b.w, b.n], [b.e, b.n], [b.e, b.s], [b.w, b.s]]];
   }
 
-  function composedImageUrl(width) {
+  function composedImageUrl(width, year) {
     const L = layer();
     const selected = state.classes.filter((c) => c.enabled);
     const q = new URLSearchParams();
     q.set("territoryId", state.territory ? state.territory.id : TERRITORY);
     q.set("subthemeKey", L.subtheme);
     q.set("legendKey", L.legend);
-    q.set("year", String(state.year));
+    q.set("year", String(year || state.year));
     q.set("dimensions", String(width || state.width));
     q.set("bounds", JSON.stringify(ringForBounds()));
     if (L.depths) q.set("filters", JSON.stringify({ depth: state.depth }));
@@ -510,11 +528,11 @@
     ctx.putImageData(img, 0, 0);
   }
 
-  async function renderRaster(width, onProgress) {
+  async function renderRaster(width, onProgress, year) {
     const selected = state.classes.filter((c) => c.enabled);
     if (!selected.length) throw new Error("Selecione pelo menos uma classe.");
     if (onProgress) onProgress("Recebendo o mapa…");
-    const res = await api(composedImageUrl(width));
+    const res = await api(composedImageUrl(width, year));
     const img = await blobImage(await res.blob());
 
     const W = img.width;
@@ -582,11 +600,140 @@
         [[state.bounds.s, state.bounds.w], [state.bounds.n, state.bounds.e]],
         { interactive: false, opacity: 1 }
       ).addTo(state.map);
-      state.rect.bringToFront();
-      if (state.regionLayer) state.regionLayer.bringToFront();
+      bringOverlaysToFront();
     } catch (e) {
       /* prévia é opcional; mantém o mapa base */
     }
+  }
+
+  function ovNote(t) {
+    const el = $("#toolOvNote");
+    if (el) el.textContent = t;
+  }
+
+  function capKey(k) {
+    return k.charAt(0).toUpperCase() + k.slice(1);
+  }
+
+  function ovStyle(key) {
+    const colorEl = $("#toolOv" + capKey(key) + "Color");
+    const widthEl = $("#toolOv" + capKey(key) + "Width");
+    const fillEl = $("#toolOvFill");
+    const fillColorEl = $("#toolFillColor");
+    const fillOpacityEl = $("#toolFillOpacity");
+    const color = (colorEl && colorEl.value) || OV_DEFS[key].color;
+    const width = Math.max(0.5, Number(widthEl && widthEl.value) || 1.5);
+    const pct = Number(fillOpacityEl && fillOpacityEl.value);
+    return {
+      color: color,
+      width: width,
+      fill: !!(fillEl && fillEl.checked),
+      fillColor: (fillColorEl && fillColorEl.value) || "#111827",
+      fillAlpha: Math.min(1, Math.max(0, (Number.isFinite(pct) ? pct : 18) / 100)),
+    };
+  }
+
+  function refreshCategoryStyles() {
+    Object.keys(state.overlayLayers).forEach((k) => {
+      const st = ovStyle(k);
+      state.overlayLayers[k].setStyle({
+        color: st.color,
+        weight: st.width,
+        fill: st.fill,
+        fillColor: st.fillColor,
+        fillOpacity: st.fillAlpha,
+      });
+    });
+  }
+
+  function bringOverlaysToFront() {
+    Object.keys(state.overlayLayers).forEach((k) => {
+      if (state.overlayLayers[k]) state.overlayLayers[k].bringToFront();
+    });
+    if (state.rect) state.rect.bringToFront();
+    if (state.regionLayer) state.regionLayer.bringToFront();
+  }
+
+  function loadCategoryOverlays(key) {
+    if (state.overlayGeo[key]) return Promise.resolve(state.overlayGeo[key]);
+    if (state.overlayJobs[key]) return state.overlayJobs[key];
+    const def = OV_DEFS[key];
+    state.overlayJobs[key] = (async () => {
+      const q = new URLSearchParams({ categoryId: String(def.categoryId), pageSize: "200" });
+      const list = await (await api(API + "/" + PROJECT + "/territories?" + q.toString())).json();
+      const items = (list.territories || []).filter((t) => Number(t.categoryId) === def.categoryId);
+      const features = await Promise.all(items.map(async (t) => {
+        try {
+          const gq = new URLSearchParams({ territoryId: t.id, simplify: "true" });
+          const res = await api(API + "/" + PROJECT + "/territories/geometry?" + gq.toString());
+          const j = await res.json();
+          return j.geometry ? { type: "Feature", properties: { name: t.name }, geometry: j.geometry } : null;
+        } catch (e) {
+          return null;
+        }
+      }));
+      const fc = { type: "FeatureCollection", features: features.filter(Boolean) };
+      state.overlayGeo[key] = fc;
+      return fc;
+    })().finally(() => { delete state.overlayJobs[key]; });
+    return state.overlayJobs[key];
+  }
+
+  function renderCategoryOverlay(key) {
+    if (state.overlayLayers[key]) {
+      state.overlayLayers[key].remove();
+      delete state.overlayLayers[key];
+    }
+    if (!state.overlayCats[key] || !state.overlayGeo[key] || !state.map) return;
+    const st = ovStyle(key);
+    state.overlayLayers[key] = L.geoJSON(state.overlayGeo[key], {
+      style: {
+        color: st.color, weight: st.width, fill: st.fill,
+        fillColor: st.fillColor, fillOpacity: st.fillAlpha, interactive: false,
+      },
+    }).addTo(state.map);
+    bringOverlaysToFront();
+  }
+
+  async function toggleCategoryOverlay(key, on) {
+    state.overlayCats[key] = on;
+    if (!on) {
+      renderCategoryOverlay(key);
+      ovNote("Aparecem no mapa e no PNG, além do recorte selecionado.");
+      return;
+    }
+    ovNote("Carregando contornos de " + OV_DEFS[key].name.toLowerCase() + "…");
+    try {
+      await loadCategoryOverlays(key);
+      renderCategoryOverlay(key);
+      const n = (state.overlayGeo[key].features || []).length;
+      ovNote(OV_DEFS[key].name + ": " + n + " contorno" + (n === 1 ? "" : "s") + ".");
+    } catch (e) {
+      const id = "toolOv" + key.charAt(0).toUpperCase() + key.slice(1);
+      const cb = $("#" + id);
+      if (cb) cb.checked = false;
+      state.overlayCats[key] = false;
+      ovNote("Falha ao carregar " + OV_DEFS[key].name.toLowerCase() + ": " + (e.message || e));
+    }
+  }
+
+  function drawCategoryOverlays(ctx, W, H) {
+    const keys = Object.keys(OV_DEFS).filter((k) => state.overlayCats[k] && state.overlayGeo[k]);
+    if (!keys.length) return;
+    const fillAll = $("#toolOvFill") ? $("#toolOvFill").checked : false;
+    keys.forEach((key) => {
+      const geo = state.overlayGeo[key];
+      const st = ovStyle(key);
+      ctx.save();
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.strokeStyle = st.color;
+      ctx.lineWidth = st.width;
+      (geo.features || []).forEach((f) => strokeGeometry(
+        ctx, f.geometry, W, H, fillAll, st.color, st.fillColor, st.fillAlpha
+      ));
+      ctx.restore();
+    });
   }
 
   async function generate() {
@@ -613,11 +760,17 @@
       mapCanvas.height = MH;
       const mctx = mapCanvas.getContext("2d");
 
-      if ($("#toolWhiteBg").checked) {
-        mctx.fillStyle = "#ffffff";
-        mctx.fillRect(0, 0, MW, MH);
-      }
+      const bgColor = $("#toolBgColor") ? $("#toolBgColor").value : "#ffffff";
+      mctx.fillStyle = bgColor;
+      mctx.fillRect(0, 0, MW, MH);
       mctx.drawImage(raster.canvas, 0, 0);
+
+      const catKeys = Object.keys(OV_DEFS).filter((k) => state.overlayCats[k]);
+      if (catKeys.length) {
+        set("Carregando contornos…");
+        await Promise.all(catKeys.map((k) => loadCategoryOverlays(k).catch(() => null)));
+        drawCategoryOverlays(mctx, MW, MH);
+      }
 
       if (state.regionGeometry && $("#toolRegionOutline").checked) {
         set("Desenhando limite do território…");
@@ -629,7 +782,7 @@
         drawOverlay(mctx, MW, MH);
       }
 
-      const final = withFooter(mapCanvas, selected, $("#toolLegend").checked);
+      const final = withFooter(mapCanvas, selected);
 
       state.canvas = final;
       const prev = $("#toolPreview");
@@ -724,30 +877,24 @@
     }
   }
 
-  function drawRing(ctx, ring, W, H) {
-    if (!ring || !ring.length) return;
-    ctx.beginPath();
-    ring.forEach((pt, i) => {
-      const p = project(pt[0], pt[1], W, H);
-      if (i === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]);
-    });
-    ctx.closePath();
-  }
-
-  function strokeGeometry(ctx, g, W, H, fill, color) {
+  function strokeGeometry(ctx, g, W, H, fill, color, fillColor, fillAlpha) {
     if (!g) return;
     if (g.type === "GeometryCollection" && Array.isArray(g.geometries)) {
-      g.geometries.forEach((x) => strokeGeometry(ctx, x, W, H, fill, color));
+      g.geometries.forEach((x) => strokeGeometry(ctx, x, W, H, fill, color, fillColor, fillAlpha));
       return;
     }
+    const alpha = fillAlpha == null ? 0.18 : fillAlpha;
+    const fcolor = fillColor || color;
     if (g.type === "Polygon") {
-      g.coordinates.forEach((ring) => drawRing(ctx, ring, W, H));
-      if (fill) { ctx.globalAlpha = 0.18; ctx.fillStyle = color; ctx.fill(); ctx.globalAlpha = 1; }
+      ctx.beginPath();
+      g.coordinates.forEach((ring) => pathRing(ctx, ring, W, H));
+      if (fill) { ctx.globalAlpha = alpha; ctx.fillStyle = fcolor; ctx.fill(); ctx.globalAlpha = 1; }
       ctx.stroke();
     } else if (g.type === "MultiPolygon") {
       g.coordinates.forEach((poly) => {
-        poly.forEach((ring) => drawRing(ctx, ring, W, H));
-        if (fill) { ctx.globalAlpha = 0.18; ctx.fillStyle = color; ctx.fill(); ctx.globalAlpha = 1; }
+        ctx.beginPath();
+        poly.forEach((ring) => pathRing(ctx, ring, W, H));
+        if (fill) { ctx.globalAlpha = alpha; ctx.fillStyle = fcolor; ctx.fill(); ctx.globalAlpha = 1; }
         ctx.stroke();
       });
     } else if (g.type === "LineString") {
@@ -772,14 +919,17 @@
   function drawOverlay(ctx, W, H) {
     const color = $("#toolOverlayColor").value || "#111827";
     const width = Math.max(1, Number($("#toolOverlayWidth").value) || 2);
-    const fill = $("#toolOverlayFill").checked;
+    const fill = $("#toolOvFill") ? $("#toolOvFill").checked : false;
+    const fillColor = $("#toolFillColor") ? $("#toolFillColor").value : "#111827";
+    const pct = Number($("#toolFillOpacity") && $("#toolFillOpacity").value);
+    const fillAlpha = Math.min(1, Math.max(0, (Number.isFinite(pct) ? pct : 18) / 100));
     ctx.save();
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
     (state.overlay.features || []).forEach((f) => {
-      strokeGeometry(ctx, f.geometry, W, H, fill, color);
+      strokeGeometry(ctx, f.geometry, W, H, fill, color, fillColor, fillAlpha);
     });
     ctx.restore();
   }
@@ -879,8 +1029,10 @@
     return s + "…";
   }
 
-  function withFooter(image, selected, includeLegend) {
+  function withFooter(image, selected) {
     const W = image.width;
+    const includeLegend = !!($("#toolLegend") && $("#toolLegend").checked);
+    const includeScale = !!($("#toolScale") && $("#toolScale").checked);
     const fs = Math.max(13, Math.round(W / 95));
     const line = Math.round(fs * 1.55);
     const pad = Math.round(fs * 1.3);
@@ -889,7 +1041,7 @@
     const legendH = includeLegend ? pad * 2 + line + 8 + rows * line : 0;
     const sfs = Math.max(10, Math.round(W / 80));
     const sr = Math.max(11, Math.round(W / 42));
-    const elemH = 14 + Math.round(sfs * 3.8) + 2 * sr;
+    const elemH = includeScale ? 14 + Math.round(sfs * 3.8) + 2 * sr : 0;
     const baseY = image.height + elemH;
     const out = document.createElement("canvas");
     out.width = W;
@@ -900,12 +1052,13 @@
     ctx.drawImage(image, 0, 0);
 
     // Escala e norte ficam na faixa branca abaixo do mapa, sem cobri-lo.
-    drawScaleNorth(ctx, W, baseY - Math.round(sfs * 0.6) - 4);
+    if (includeScale) drawScaleNorth(ctx, W, baseY - Math.round(sfs * 0.6) - 4);
 
     if (includeLegend) {
+      const custom = $("#toolTitle") ? $("#toolTitle").value.trim() : "";
       ctx.fillStyle = "#191919";
       ctx.font = "700 " + Math.round(fs * 1.15) + "px system-ui, sans-serif";
-      ctx.fillText(legendTitle(), pad, baseY + pad + fs);
+      ctx.fillText(custom || legendTitle(), pad, baseY + pad + fs);
       ctx.font = fs + "px system-ui, sans-serif";
       const colW = Math.floor((W - pad * 2) / cols);
       selected.forEach((c, i) => {
@@ -929,6 +1082,97 @@
   function status(t) {
     const el = $("#toolStatus");
     if (el) el.textContent = t;
+  }
+
+  function gifFrame(raster, year) {
+    const W = raster.canvas.width;
+    const H = raster.canvas.height;
+    const out = document.createElement("canvas");
+    out.width = W;
+    out.height = H;
+    const ctx = out.getContext("2d");
+    const bg = $("#toolBgColor") ? $("#toolBgColor").value : "#ffffff";
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(raster.canvas, 0, 0);
+    if (state.regionGeometry && $("#toolRegionOutline").checked) drawRegion(ctx, W, H);
+    const fs = Math.max(16, Math.round(W / 14));
+    ctx.save();
+    ctx.font = "700 " + fs + "px system-ui, sans-serif";
+    ctx.textBaseline = "top";
+    ctx.textAlign = "left";
+    const x = Math.round(W * 0.03);
+    const y = Math.round(H * 0.03);
+    ctx.lineJoin = "round";
+    ctx.lineWidth = Math.max(2, fs / 5);
+    ctx.strokeStyle = "rgba(255,255,255,0.9)";
+    ctx.strokeText(String(year), x, y);
+    ctx.fillStyle = "#222222";
+    ctx.fillText(String(year), x, y);
+    ctx.restore();
+    return out;
+  }
+
+  async function loadGifenc() {
+    if (!window.__gifenc) {
+      window.__gifenc = await import("https://cdn.jsdelivr.net/npm/gifenc@1.0.3/dist/gifenc.esm.js");
+    }
+    return window.__gifenc;
+  }
+
+  async function generateGif() {
+    if (state.gifBusy || !layer().year) return;
+    const start = Number($("#toolGifStart").value);
+    const end = Number($("#toolGifEnd").value);
+    const delay = Math.max(50, Number($("#toolGifDelay").value) || 350);
+    const statusEl = $("#toolGifStatus");
+    const set = (t) => { if (statusEl) statusEl.textContent = t; };
+    const btn = $("#toolGifGenerate");
+    const dl = $("#toolGifDownload");
+    if (!start || !end || start > end) {
+      set("Escolha um intervalo válido (início ≤ fim).");
+      return;
+    }
+    const years = [];
+    for (let y = start; y <= end; y++) years.push(y);
+    const layerKey = state.layer;
+    state.gifBusy = true;
+    if (btn) btn.disabled = true;
+    if (dl) dl.disabled = true;
+    set("Gerando quadro 1/" + years.length + "…");
+    try {
+      const enc = await loadGifenc();
+      const gif = enc.GIFEncoder();
+      let count = 0;
+      for (let i = 0; i < years.length; i++) {
+        if (state.layer !== layerKey) {
+          set("Geração interrompida: a camada mudou.");
+          return;
+        }
+        const year = years[i];
+        set("Gerando quadro " + (i + 1) + "/" + years.length + " (" + year + ")…");
+        const raster = await renderRaster(600, null, year);
+        const frame = gifFrame(raster, year);
+        const data = frame.getContext("2d").getImageData(0, 0, frame.width, frame.height).data;
+        const palette = enc.quantize(data, 256);
+        const index = enc.applyPalette(data, palette);
+        gif.writeFrame(index, frame.width, frame.height, { palette: palette, delay: delay });
+        count += 1;
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      gif.finish();
+      const blob = new Blob([gif.bytes()], { type: "image/gif" });
+      state.gifBlob = blob;
+      state.gifName = "mapbiomas_" + layerKey + "_" + start + "-" + end + ".gif";
+      if (dl) dl.disabled = false;
+      set("GIF gerado: " + count + " quadros (" + Math.round(blob.size / 1024) + " KB).");
+      downloadBlob(state.gifName, blob);
+    } catch (e) {
+      set("Falha ao gerar GIF: " + (e.message || e));
+    } finally {
+      state.gifBusy = false;
+      if (btn) btn.disabled = false;
+    }
   }
 
   function resetPreview() {
@@ -958,8 +1202,8 @@
     if (volumeWrap) volumeWrap.hidden = !L.volume;
     const yearWrap = $("#toolYearWrap");
     if (yearWrap) yearWrap.hidden = !L.year;
-    const row = $("#toolImgRow");
-    if (row) row.classList.toggle("single", !L.year);
+    const gifSec = $("#toolGifSection");
+    if (gifSec) gifSec.hidden = !L.year;
     fillDepthSelect(L);
   }
 
@@ -987,6 +1231,323 @@
     }
   }
 
+  function fmt1(v) {
+    return Number(v).toFixed(1).replace(".", ",");
+  }
+
+  function fmtInt(v) {
+    return Number(v).toLocaleString("pt-BR");
+  }
+
+  function usoOption(D, year) {
+    const mass = D.massa_uso;
+    const y = mass.anos[year] || mass.anos["2025"];
+    const max = Math.ceil((y.total * 1.15) / 5) * 5;
+    const series = mass.labels.map((name, i) => ({
+      name: name,
+      type: "bar",
+      stack: "total",
+      barWidth: "52%",
+      data: [y.values[i]],
+      itemStyle: { color: mass.colors[i] },
+      emphasis: { focus: "series" },
+      label: {
+        show: true,
+        position: "inside",
+        color: "#ffffff",
+        fontWeight: 700,
+        fontSize: 11,
+        formatter: (p) => (p.value >= 0.5 ? fmt1(p.value) : ""),
+      },
+    }));
+    return {
+      tooltip: { trigger: "item", formatter: (p) => p.seriesName + ": " + fmt1(p.value) + " Gt" },
+      grid: { left: 52, right: 92, top: 20, bottom: 34 },
+      xAxis: { type: "category", data: [year], axisTick: { show: false } },
+      yAxis: { type: "value", name: "Gt", max: max, splitLine: { lineStyle: { color: "#eeeeee" } } },
+      series: series,
+      graphic: [{
+        type: "text", right: 10, top: 6,
+        style: { text: "Total: " + fmt1(y.total) + " Gt", fill: "#555555", font: "600 12px system-ui" },
+      }],
+    };
+  }
+
+  function classesOption(D) {
+    const c = D.cos_classes;
+    const colors = ["#ffffe5", "#fff7bc", "#fee391", "#fec44f", "#fe9929", "#ec7014", "#cc4c02", "#993404", "#662506"];
+    const data = c.labels.map((name, i) => ({
+      name: name + " t/ha",
+      value: c.areas_mha[i],
+      itemStyle: { color: colors[i] || "#999999" },
+      label: { show: c.areas_mha[i] >= 10 },
+      labelLine: { show: c.areas_mha[i] >= 10 },
+    }));
+    return {
+      tooltip: {
+        trigger: "item",
+        formatter: (p) => p.name + ": " + fmt1(p.value) + " Mha (" + fmt1(p.percent) + "%)",
+      },
+      title: {
+        text: "Estoque de\nCOS (t/ha)",
+        left: "center",
+        top: "center",
+        textAlign: "center",
+        textStyle: { fontSize: 12, fontWeight: 600, color: "#444444", lineHeight: 16 },
+      },
+      series: [{
+        type: "pie",
+        radius: ["42%", "68%"],
+        center: ["50%", "50%"],
+        avoidLabelOverlap: true,
+        itemStyle: { borderColor: "#ffffff", borderWidth: 1 },
+        label: {
+          color: "#333333", fontSize: 11, lineHeight: 14,
+          formatter: (p) => fmt1(p.percent) + "%\n" + fmtInt(Math.round(p.value)) + " Mha",
+        },
+        labelLine: { length: 8, length2: 8 },
+        data: data,
+      }],
+    };
+  }
+
+  function biomasMediaOption(D) {
+    const B = D.biomas;
+    const max = Math.ceil((Math.max.apply(null, B.medias) * 1.2) / 10) * 10;
+    return {
+      tooltip: { trigger: "axis", formatter: (p) => p[0].name + ": " + fmt1(p[0].value) + " t/ha" },
+      grid: { left: 54, right: 116, top: 34, bottom: 58 },
+      xAxis: {
+        type: "category",
+        data: B.labels.map((l, i) => "(" + (i + 1) + ") " + l),
+        axisLabel: { interval: 0, fontSize: 9.5, rotate: 18 },
+        axisTick: { show: false },
+      },
+      yAxis: { type: "value", name: "t/ha", max: max, splitLine: { lineStyle: { color: "#eeeeee" } } },
+      series: [{
+        type: "bar",
+        barWidth: "54%",
+        data: B.medias,
+        itemStyle: { color: "#e07b39" },
+        label: {
+          show: true, position: "top", fontWeight: 700, fontSize: 10.5, color: "#333333",
+          formatter: (p) => fmt1(p.value),
+        },
+        markLine: {
+          silent: true, symbol: "none",
+          lineStyle: { type: "dashed", color: "#7f7f7f", width: 1.4 },
+          label: {
+            formatter: "Brasil: " + fmt1(B.media_brasil) + " t/ha",
+            position: "insideEndTop", color: "#555555", fontSize: 10,
+          },
+          data: [{ yAxis: B.media_brasil }],
+        },
+      }],
+    };
+  }
+
+  function biomasMassaOption(D) {
+    const B = D.biomas;
+    const max = Math.ceil((Math.max.apply(null, B.massas_gt) * 1.25) / 5) * 5;
+    return {
+      tooltip: { trigger: "axis", formatter: (p) => p[0].name + ": " + fmt1(p[0].value) + " Gt" },
+      grid: { left: 132, right: 56, top: 20, bottom: 40 },
+      xAxis: { type: "value", name: "Gt", max: max, splitLine: { lineStyle: { color: "#eeeeee" } } },
+      yAxis: {
+        type: "category",
+        inverse: true,
+        data: B.labels.map((l, i) => "(" + (i + 1) + ") " + l),
+        axisLabel: { fontSize: 10 },
+        axisTick: { show: false },
+      },
+      series: [{
+        type: "bar",
+        barWidth: "56%",
+        data: B.massas_gt,
+        itemStyle: { color: "#b03a2e" },
+        label: {
+          show: true, position: "right", fontWeight: 700, fontSize: 10.5, color: "#333333",
+          formatter: (p) => fmt1(p.value),
+        },
+      }],
+    };
+  }
+
+  function amostrasOption(D) {
+    const B = D.biomas;
+    const max = Math.ceil((Math.max.apply(null, B.amostras) * 1.18) / 2000) * 2000;
+    return {
+      tooltip: {
+        trigger: "axis",
+        formatter: (p) => p[0].name + ": " + fmtInt(p[0].value) + " amostras (" + fmt1(B.amostras_pct[p[0].dataIndex]) + "%)",
+      },
+      grid: { left: 60, right: 24, top: 40, bottom: 58 },
+      xAxis: {
+        type: "category",
+        data: B.labels.map((l, i) => "(" + (i + 1) + ") " + l),
+        axisLabel: { interval: 0, fontSize: 9.5, rotate: 18 },
+        axisTick: { show: false },
+      },
+      yAxis: {
+        type: "value",
+        max: max,
+        splitLine: { lineStyle: { color: "#eeeeee" } },
+        axisLabel: { formatter: (v) => fmtInt(v) },
+      },
+      series: [{
+        type: "bar",
+        barWidth: "54%",
+        data: B.amostras,
+        itemStyle: { color: "#9e1b1b" },
+        label: {
+          show: true, position: "top", fontWeight: 700, fontSize: 9.5,
+          color: "#444444", lineHeight: 12,
+          formatter: (p) => fmtInt(p.value) + "\n(" + fmt1(B.amostras_pct[p.dataIndex]) + "%)",
+        },
+      }],
+    };
+  }
+
+  const CHART_IDS = {
+    uso: "chartUso",
+    classes: "chartClasses",
+    biomas_media: "chartBiomasMedia",
+    biomas_massa: "chartBiomasMassa",
+    amostras: "chartAmostras",
+  };
+
+  function csvField(v) {
+    const s = v == null ? "" : String(v);
+    return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+
+  function csvNum(v) {
+    return Number(v).toFixed(2).replace(".", ",");
+  }
+
+  function chartCsv(key, D) {
+    if (key === "uso") {
+      const year = ($("#chartUsoYear") && $("#chartUsoYear").value) || "2025";
+      const y = D.massa_uso.anos[year];
+      return {
+        name: "graficos-massa-uso-" + year,
+        rows: [["ano", "classe", "Gt"]].concat(
+          D.massa_uso.labels.map((l, i) => [year, l, csvNum(y.values[i])])
+        ),
+      };
+    }
+    if (key === "classes") {
+      const c = D.cos_classes;
+      return {
+        name: "graficos-area-classes-cos-2025",
+        rows: [["classe_t_ha", "area_mha", "percentual"]].concat(
+          c.labels.map((l, i) => [l + " t/ha", csvNum(c.areas_mha[i]), csvNum(c.pct[i])])
+        ),
+      };
+    }
+    if (key === "biomas_media") {
+      const B = D.biomas;
+      return {
+        name: "graficos-cos-medio-biomas-2025",
+        rows: [["bioma", "t_ha"]].concat(B.labels.map((l, i) => [l, csvNum(B.medias[i])])),
+      };
+    }
+    if (key === "biomas_massa") {
+      const B = D.biomas;
+      return {
+        name: "graficos-massa-biomas-2025",
+        rows: [["bioma", "Gt"]].concat(B.labels.map((l, i) => [l, csvNum(B.massas_gt[i])])),
+      };
+    }
+    const B = D.biomas;
+    return {
+      name: "graficos-amostras-biomas",
+      rows: [["bioma", "amostras", "percentual"]].concat(
+        B.labels.map((l, i) => [l, B.amostras[i], csvNum(B.amostras_pct[i])])
+      ),
+    };
+  }
+
+  function exportChart(key, kind, D) {
+    if (kind === "png") {
+      const id = CHART_IDS[key];
+      const el = id && document.getElementById(id);
+      const ch = el && window.echarts ? window.echarts.getInstanceByDom(el) : null;
+      if (!ch) return;
+      const url = ch.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: "#ffffff" });
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "graficos-" + key + ".png";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      return;
+    }
+    const csv = chartCsv(key, D);
+    const text = "\uFEFF" + csv.rows.map((r) => r.map(csvField).join(";")).join("\r\n");
+    downloadBlob(csv.name + ".csv", new Blob([text], { type: "text/csv;charset=utf-8" }));
+  }
+
+  function initCharts() {
+    if (state.chartsReady) return;
+    const D = window.GRAFICOS_DATA;
+    if (!D || !window.echarts) return;
+    state.chartsReady = true;
+    const mk = (id, option) => {
+      const el = document.getElementById(id);
+      if (!el) return null;
+      const ch = window.echarts.init(el);
+      ch.setOption(option);
+      state.charts.push(ch);
+      return ch;
+    };
+    state.chartUso = mk("chartUso", usoOption(D, "2025"));
+    mk("chartClasses", classesOption(D));
+    mk("chartBiomasMedia", biomasMediaOption(D));
+    mk("chartBiomasMassa", biomasMassaOption(D));
+    mk("chartAmostras", amostrasOption(D));
+    const yearSel = $("#chartUsoYear");
+    if (yearSel) {
+      yearSel.addEventListener("change", () => {
+        if (state.chartUso) state.chartUso.setOption(usoOption(D, yearSel.value), true);
+      });
+    }
+    document.querySelectorAll("[data-chart-export]").forEach((btn) => {
+      btn.addEventListener("click", () => exportChart(btn.dataset.chartExport, btn.dataset.kind, D));
+    });
+    const note = $("#chartsNote");
+    if (note) {
+      const nAmostras = D.biomas.amostras.reduce((a, b) => a + b, 0);
+      note.textContent =
+        "Fonte: " + D.meta.fonte + " (" +
+        fmtInt(D.meta.pixels || D.meta.amostra_pixels) + " pixels). Área total estimada: " +
+        fmt1(D.cos_classes.total_mha) + " Mha. Amostras de treinamento: " +
+        fmtInt(nAmostras) + " pontos. Valores de 2025.";
+    }
+    window.addEventListener("resize", () => state.charts.forEach((c) => c.resize()));
+  }
+
+  function switchToolView(view) {
+    state.toolView = view === "charts" ? "charts" : "gen";
+    const app = document.getElementById("toolsApp");
+    const gen = document.getElementById("toolViewGen");
+    const charts = document.getElementById("toolViewCharts");
+    const side = app ? app.querySelector("aside.sidebar") : null;
+    if (gen) gen.hidden = state.toolView !== "gen";
+    if (charts) charts.hidden = state.toolView !== "charts";
+    if (side) side.hidden = state.toolView !== "gen";
+    if (app) app.classList.toggle("charts-view", state.toolView === "charts");
+    document.querySelectorAll("[data-tooltab]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.tooltab === state.toolView);
+    });
+    if (state.toolView === "charts") {
+      initCharts();
+      requestAnimationFrame(() => state.charts.forEach((c) => c.resize()));
+    } else if (state.map) {
+      requestAnimationFrame(() => state.map.invalidateSize());
+    }
+  }
+
   function init() {
     if (state.map) return;
     const year = $("#toolYear");
@@ -1004,6 +1565,27 @@
     const width = $("#toolWidth");
     if (width) {
       width.addEventListener("change", (e) => { state.width = Number(e.target.value); });
+    }
+
+    const gifYears = [];
+    for (let y = 1985; y <= 2025; y++) gifYears.push(y);
+    ["toolGifStart", "toolGifEnd"].forEach((id) => {
+      const el = $("#" + id);
+      if (!el) return;
+      el.innerHTML = "";
+      gifYears.forEach((y) => el.add(new Option(String(y), String(y))));
+    });
+    const gs = $("#toolGifStart");
+    if (gs) gs.value = "2000";
+    const ge = $("#toolGifEnd");
+    if (ge) ge.value = "2025";
+    const gifBtn = $("#toolGifGenerate");
+    if (gifBtn) gifBtn.addEventListener("click", generateGif);
+    const gifDl = $("#toolGifDownload");
+    if (gifDl) {
+      gifDl.addEventListener("click", () => {
+        if (state.gifBlob) downloadBlob(state.gifName || "mapbiomas_cos.gif", state.gifBlob);
+      });
     }
 
     const depthSel = $("#toolDepth");
@@ -1095,14 +1677,51 @@
     }
 
     const outline = $("#toolRegionOutline");
-    if (outline) outline.addEventListener("change", renderRegionLayer);
+    if (outline) {
+      outline.addEventListener("change", () => {
+        const tools = $("#toolTerritoryTools");
+        if (tools) tools.hidden = !outline.checked;
+        renderRegionLayer();
+      });
+    }
+
+    [["brazil", "toolOvBrazil"], ["biomes", "toolOvBiomes"], ["states", "toolOvStates"], ["regions", "toolOvRegions"]].forEach(([key, id]) => {
+      const cb = $("#" + id);
+      if (cb) cb.addEventListener("change", () => toggleCategoryOverlay(key, cb.checked));
+    });
+
+    ["brazil", "biomes", "states", "regions"].forEach((key) => {
+      const c = $("#toolOv" + capKey(key) + "Color");
+      const w = $("#toolOv" + capKey(key) + "Width");
+      if (c) c.addEventListener("input", refreshCategoryStyles);
+      if (w) w.addEventListener("input", refreshCategoryStyles);
+    });
+    const ovFill = $("#toolOvFill");
+    if (ovFill) {
+      ovFill.addEventListener("change", () => {
+        const wrap = $("#toolFillStyleWrap");
+        if (wrap) wrap.hidden = !ovFill.checked;
+        refreshCategoryStyles();
+      });
+    }
+    const fillColorEl = $("#toolFillColor");
+    if (fillColorEl) fillColorEl.addEventListener("input", refreshCategoryStyles);
+    const fillOpacityEl = $("#toolFillOpacity");
+    if (fillOpacityEl) fillOpacityEl.addEventListener("input", refreshCategoryStyles);
     $("#toolDownload").addEventListener("click", () => {
       if (!state.canvas) return;
       state.canvas.toBlob((blob) => {
         if (blob) downloadBlob(exportName(), blob);
       }, "image/png");
     });
-    $("#toolOverlay").addEventListener("change", (e) => loadOverlay(e.target.files[0]));
+    $("#toolOverlay").addEventListener("change", async (e) => {
+      await loadOverlay(e.target.files[0]);
+      const has = !!state.overlay;
+      const wrap = $("#toolFileStyleWrap");
+      const hint = $("#toolFileHint");
+      if (wrap) wrap.hidden = !has;
+      if (hint) hint.hidden = has;
+    });
     $("#toolClasses").addEventListener("input", (e) => {
       const ci = e.target.dataset.class;
       if (ci != null) {
@@ -1116,15 +1735,21 @@
         scheduleMapPreview();
       }
     });
+
+    document.querySelectorAll("[data-tooltab]").forEach((btn) => {
+      btn.addEventListener("click", () => switchToolView(btn.dataset.tooltab));
+    });
   }
 
   window.TOOLS_APP = {
     show() {
       init();
       if (state.map) requestAnimationFrame(() => state.map.invalidateSize());
+      switchToolView(state.toolView);
     },
     resize() {
       if (state.map) state.map.invalidateSize();
+      state.charts.forEach((c) => c.resize());
     },
   };
 

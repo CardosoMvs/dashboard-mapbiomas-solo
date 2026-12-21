@@ -82,22 +82,30 @@
   }
 
   function scan() {
-    document.querySelectorAll(".chart, .tr-series, .tr-texture").forEach((el) => {
+    document.querySelectorAll(".chart, .chart-box, .tr-series, .tr-texture").forEach((el) => {
       if (!el.id) return;
       if (el.id === "map" || el.id === "trMap" || el.classList.contains("map")) return;
-      // Se o ECharts recriou o gráfico e removeu o botão, ele volta na varredura.
-      if (el.querySelector(":scope > .chart-edit-btn")) return;
       const card = el.closest("section.card");
       // A pré-seleção já tem o botão "Editar Gráfico" com dados estatísticos.
       if (card && card.querySelector("[data-edit]")) return;
+      // Já adicionamos o botão no cabeçalho deste card.
+      if (card && card.querySelector(".auto-edit-btn")) return;
       const inst = echarts.getInstanceByDom(el);
       if (!inst) return;
       const opt = inst.getOption();
       if (!opt.series || !opt.series.length) return;
-      el.style.position = "relative";
+      let group = card ? card.querySelector(".tr-export") : null;
+      if (!group) {
+        group = document.createElement("div");
+        group.className = "tr-export";
+        group.setAttribute("role", "group");
+        group.setAttribute("aria-label", "Editar gráfico");
+        const head = card ? card.querySelector(".card-head") : null;
+        (head || el).appendChild(group);
+      }
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "chart-edit-btn";
+      btn.className = "tr-export-btn auto-edit-btn";
       btn.textContent = "Editar Gráfico";
       btn.title = "Abrir este gráfico num editor em nova aba";
       btn.addEventListener("click", (e) => {
@@ -105,7 +113,7 @@
         e.stopPropagation();
         openEditor(el);
       });
-      el.appendChild(btn);
+      group.appendChild(btn);
     });
   }
 

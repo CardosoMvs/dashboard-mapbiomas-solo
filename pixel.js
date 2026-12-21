@@ -2171,7 +2171,7 @@
     document.body.classList.toggle("pixels", tab === "pixels");
     document.body.classList.toggle("training", tab === "training");
     document.body.classList.toggle("tools", tab === "tools");
-    $$(".tab-btn").forEach((b) => {
+    $$(".nav .tab-btn").forEach((b) => {
       const on = b.dataset.tab === tab;
       b.classList.toggle("active", on);
       b.setAttribute("aria-selected", on ? "true" : "false");
@@ -2203,7 +2203,7 @@
     if (!P) {
       const note = $("#pxSampleInfo");
       if (note) note.textContent = "pixel_data.js não encontrado. Rode scripts/pixel_amostra.py.";
-      $$(".tab-btn").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+      $$(".nav .tab-btn").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
       return;
     }
     buildSelects();
@@ -2211,7 +2211,7 @@
     buildMapBiomasControls();
     updateSampleInfo();
 
-    $$(".tab-btn").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+    $$(".nav .tab-btn").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
     $$(".guide-list button").forEach((b) => b.addEventListener("click", () => showGuide(b.dataset.guide)));
 
     const ufSel = $("#pxUf");
