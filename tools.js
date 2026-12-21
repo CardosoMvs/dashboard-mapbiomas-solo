@@ -127,6 +127,10 @@
     charts: [],
     chartUso: null,
     chartsReady: false,
+    chartsYear: 2025,
+    usoSelected: null,
+    samplesAllYears: true,
+    chartMap: {},
   };
 
   const fmtB = (v) => Number(v).toFixed(3);
@@ -1240,43 +1244,132 @@
   }
 
   function usoOption(D, year) {
-    const mass = D.massa_uso;
-    const y = mass.anos[year] || mass.anos["2025"];
-    const max = Math.ceil((y.total * 1.15) / 5) * 5;
-    const series = mass.labels.map((name, i) => ({
-      name: name,
+    const MC = D.massa_classes;
+    const y = MC && MC.anos ? (MC.anos[String(year)] || MC.anos["2025"]) : null;
+    if (!MC || !y) {
+      return {
+        tooltip: { show: false },
+        xAxis: { type: "category", data: [year], axisTick: { show: false } },
+        yAxis: { type: "value", max: 10 },
+        series: [],
+        graphic: [{ type: "text", left: "center", top: "middle", style: { text: "Dados de classes indisponíveis", fill: "#777777", fontSize: 13 } }],
+      };
+    }
+    const sel = state.usoSelected || {};
+    const items = MC.labels.map((name, i) => ({
+      name: name, code: MC.codes[i], color: MC.colors[i], value: Number(y.values[i]) || 0,
+    })).filter((it) => sel[it.code]).sort((a, b) => b.value - a.value);
+    const total = items.reduce((a, it) => a + it.value, 0);
+    const max = total > 0 ? Math.ceil((total * 1.15) / 5) * 5 : 10;
+    const series = items.map((it) => ({
+      name: it.name,
       type: "bar",
       stack: "total",
-      barWidth: "52%",
-      data: [y.values[i]],
-      itemStyle: { color: mass.colors[i] },
+      barWidth: "58%",
+      data: [it.value],
+      itemStyle: { color: it.color },
       emphasis: { focus: "series" },
       label: {
-        show: true,
-        position: "inside",
-        color: "#ffffff",
-        fontWeight: 700,
-        fontSize: 11,
-        formatter: (p) => (p.value >= 0.5 ? fmt1(p.value) : ""),
+        show: true, position: "inside", color: "#ffffff", fontWeight: 700, fontSize: 10.5,
+        formatter: (p) => (p.value >= 0.4 ? fmt1(p.value) : ""),
       },
     }));
     return {
       tooltip: { trigger: "item", formatter: (p) => p.seriesName + ": " + fmt1(p.value) + " Gt" },
-      grid: { left: 52, right: 92, top: 20, bottom: 34 },
+      legend: {
+        show: items.length > 0, type: "scroll", bottom: 0, left: 8, right: 8,
+        itemWidth: 10, itemHeight: 10, itemGap: 8, selectedMode: false,
+        textStyle: { fontSize: 9.5, color: "#555555" },
+        pageIconColor: "#8c3b1e", pageIconInactiveColor: "#bbbbbb",
+        pageTextStyle: { fontSize: 9.5, color: "#666666" },
+      },
+      grid: { left: 52, right: 92, top: 20, bottom: items.length ? 84 : 40 },
       xAxis: { type: "category", data: [year], axisTick: { show: false } },
       yAxis: { type: "value", name: "Gt", max: max, splitLine: { lineStyle: { color: "#eeeeee" } } },
       series: series,
       graphic: [{
         type: "text", right: 10, top: 6,
-        style: { text: "Total: " + fmt1(y.total) + " Gt", fill: "#555555", font: "600 12px system-ui" },
+        style: {
+          text: items.length ? "Total: " + fmt1(total) + " Gt" : "Selecione classes",
+          fill: "#555555", font: "600 12px system-ui",
+        },
       }],
     };
   }
 
-  function classesOption(D) {
-    const c = D.cos_classes;
+  function usoValueForYear(D, year) {
+    const MC = D.massa_classes;
+    const y = MC && MC.anos ? (MC.anos[String(year)] || MC.anos["2025"]) : null;
+    return { MC: MC, y: y };
+  }
+
+  function initUsoSelection(D) {
+    const r = usoValueForYear(D, state.chartsYear);
+    state.usoSelected = {};
+    if (!r.MC || !r.y) return;
+    r.MC.codes.forEach((code, i) => {
+      state.usoSelected[code] = (Number(r.y.values[i]) || 0) >= 1;
+    });
+  }
+
+  function updateUsoCount(D) {
+    const MC = D.massa_classes;
+    const total = MC ? MC.codes.length : 0;
+    const count = MC ? MC.codes.filter((c) => state.usoSelected && state.usoSelected[c]).length : 0;
+    const c = document.getElementById("usoClassesCount");
+    const t = document.getElementById("usoClassesTotal");
+    if (c) c.textContent = String(count);
+    if (t) t.textContent = String(total);
+  }
+
+  function buildUsoClassesPicker(D) {
+    const box = document.getElementById("usoClassesList");
+    const MC = D.massa_classes;
+    if (!box || !MC) return;
+    if (!state.usoSelected) initUsoSelection(D);
+    const r = usoValueForYear(D, state.chartsYear);
+    const items = MC.labels.map((name, i) => ({
+      name: name, code: MC.codes[i], color: MC.colors[i],
+      value: r.y ? (Number(r.y.values[i]) || 0) : 0,
+    })).sort((a, b) => b.value - a.value);
+    box.innerHTML = "";
+    items.forEach((it) => {
+      const label = document.createElement("label");
+      label.className = "uso-classes-item";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = !!state.usoSelected[it.code];
+      cb.dataset.code = String(it.code);
+      const sw = document.createElement("span");
+      sw.className = "sw";
+      sw.style.background = it.color;
+      const nm = document.createElement("span");
+      nm.textContent = it.name + " — " + fmt1(it.value) + " Gt";
+      label.appendChild(cb);
+      label.appendChild(sw);
+      label.appendChild(nm);
+      cb.addEventListener("change", () => {
+        state.usoSelected[it.code] = cb.checked;
+        updateUsoCount(D);
+        refreshUsoChart(D);
+      });
+      box.appendChild(label);
+    });
+    updateUsoCount(D);
+  }
+
+  function refreshUsoChart(D) {
+    if (state.chartMap && state.chartMap.uso) {
+      state.chartMap.uso.setOption(usoOption(D, state.chartsYear), true);
+    }
+  }
+
+  function classesOption(D, year) {
+    const per = D.cos_classes.por_ano;
+    const c = (per && per[String(year)]) ? per[String(year)] : D.cos_classes;
+    const labels = D.cos_classes.labels || [];
     const colors = ["#ffffe5", "#fff7bc", "#fee391", "#fec44f", "#fe9929", "#ec7014", "#cc4c02", "#993404", "#662506"];
-    const data = c.labels.map((name, i) => ({
+    const data = labels.map((name, i) => ({
       name: name + " t/ha",
       value: c.areas_mha[i],
       itemStyle: { color: colors[i] || "#999999" },
@@ -1288,13 +1381,19 @@
         trigger: "item",
         formatter: (p) => p.name + ": " + fmt1(p.value) + " Mha (" + fmt1(p.percent) + "%)",
       },
-      title: {
-        text: "Estoque de\nCOS (t/ha)",
+      graphic: [{
+        type: "text",
         left: "center",
         top: "center",
-        textAlign: "center",
-        textStyle: { fontSize: 12, fontWeight: 600, color: "#444444", lineHeight: 16 },
-      },
+        style: {
+          text: "Estoque de\nCOS (t/ha)",
+          textAlign: "center",
+          fontSize: 12,
+          fontWeight: 600,
+          fill: "#444444",
+          lineHeight: 16,
+        },
+      }],
       series: [{
         type: "pie",
         radius: ["42%", "68%"],
@@ -1311,15 +1410,17 @@
     };
   }
 
-  function biomasMediaOption(D) {
-    const B = D.biomas;
+  function biomasMediaOption(D, year) {
+    const per = D.biomas.por_ano;
+    const B = (per && per[String(year)]) ? per[String(year)] : D.biomas;
+    const labels = D.biomas.labels;
     const max = Math.ceil((Math.max.apply(null, B.medias) * 1.2) / 10) * 10;
     return {
       tooltip: { trigger: "axis", formatter: (p) => p[0].name + ": " + fmt1(p[0].value) + " t/ha" },
       grid: { left: 54, right: 116, top: 34, bottom: 58 },
       xAxis: {
         type: "category",
-        data: B.labels.map((l, i) => "(" + (i + 1) + ") " + l),
+        data: labels.map((l, i) => "(" + (i + 1) + ") " + l),
         axisLabel: { interval: 0, fontSize: 9.5, rotate: 18 },
         axisTick: { show: false },
       },
@@ -1346,8 +1447,10 @@
     };
   }
 
-  function biomasMassaOption(D) {
-    const B = D.biomas;
+  function biomasMassaOption(D, year) {
+    const per = D.biomas.por_ano;
+    const B = (per && per[String(year)]) ? per[String(year)] : D.biomas;
+    const labels = D.biomas.labels;
     const max = Math.ceil((Math.max.apply(null, B.massas_gt) * 1.25) / 5) * 5;
     return {
       tooltip: { trigger: "axis", formatter: (p) => p[0].name + ": " + fmt1(p[0].value) + " Gt" },
@@ -1356,7 +1459,7 @@
       yAxis: {
         type: "category",
         inverse: true,
-        data: B.labels.map((l, i) => "(" + (i + 1) + ") " + l),
+        data: labels.map((l, i) => "(" + (i + 1) + ") " + l),
         axisLabel: { fontSize: 10 },
         axisTick: { show: false },
       },
@@ -1373,18 +1476,35 @@
     };
   }
 
-  function amostrasOption(D) {
-    const B = D.biomas;
-    const max = Math.ceil((Math.max.apply(null, B.amostras) * 1.18) / 2000) * 2000;
+  function amostrasOption(D, year, allYears) {
+    const labels = D.biomas.labels;
+    const per = D.biomas.amostras_por_ano;
+    const totals = {
+      counts: Array.isArray(D.biomas.amostras) ? D.biomas.amostras : [],
+      pct: D.biomas.amostras_pct || [],
+    };
+    let counts;
+    let pct;
+    if (allYears) {
+      counts = totals.counts;
+      pct = totals.pct;
+    } else if (per && per[String(year)]) {
+      counts = per[String(year)].counts;
+      pct = per[String(year)].pct;
+    } else {
+      counts = totals.counts;
+      pct = totals.pct;
+    }
+    const max = Math.ceil((Math.max.apply(null, counts) * 1.18) / 2000) * 2000;
     return {
       tooltip: {
         trigger: "axis",
-        formatter: (p) => p[0].name + ": " + fmtInt(p[0].value) + " amostras (" + fmt1(B.amostras_pct[p[0].dataIndex]) + "%)",
+        formatter: (p) => p[0].name + ": " + fmtInt(p[0].value) + " amostras (" + fmt1(pct[p[0].dataIndex]) + "%)",
       },
       grid: { left: 60, right: 24, top: 40, bottom: 58 },
       xAxis: {
         type: "category",
-        data: B.labels.map((l, i) => "(" + (i + 1) + ") " + l),
+        data: labels.map((l, i) => "(" + (i + 1) + ") " + l),
         axisLabel: { interval: 0, fontSize: 9.5, rotate: 18 },
         axisTick: { show: false },
       },
@@ -1397,12 +1517,12 @@
       series: [{
         type: "bar",
         barWidth: "54%",
-        data: B.amostras,
+        data: counts,
         itemStyle: { color: "#9e1b1b" },
         label: {
           show: true, position: "top", fontWeight: 700, fontSize: 9.5,
           color: "#444444", lineHeight: 12,
-          formatter: (p) => fmtInt(p.value) + "\n(" + fmt1(B.amostras_pct[p.dataIndex]) + "%)",
+          formatter: (p) => fmtInt(p.value) + "\n(" + fmt1(pct[p.dataIndex]) + "%)",
         },
       }],
     };
@@ -1422,48 +1542,73 @@
   }
 
   function csvNum(v) {
-    return Number(v).toFixed(2).replace(".", ",");
+    return Number(v).toFixed(1).replace(".", ",");
   }
 
   function chartCsv(key, D) {
+    const currentYear = String(state.chartsYear || 2025);
     if (key === "uso") {
-      const year = ($("#chartUsoYear") && $("#chartUsoYear").value) || "2025";
-      const y = D.massa_uso.anos[year];
+      const year = currentYear;
+      const MC = D.massa_classes;
+      const y = MC && MC.anos ? (MC.anos[year] || MC.anos["2025"]) : null;
+      if (MC && y && state.usoSelected) {
+        const items = MC.labels.map((name, i) => ({
+          name: name, code: MC.codes[i], value: Number(y.values[i]) || 0,
+        })).filter((it) => state.usoSelected[it.code]).sort((a, b) => b.value - a.value);
+        return {
+          name: "graficos-massa-uso-" + year,
+          rows: [["ano", "classe", "Gt"]].concat(
+            items.map((it) => [year, it.name, csvNum(it.value)])
+          ),
+        };
+      }
+      const g = D.massa_uso.anos[year] || D.massa_uso.anos["2025"];
       return {
         name: "graficos-massa-uso-" + year,
         rows: [["ano", "classe", "Gt"]].concat(
-          D.massa_uso.labels.map((l, i) => [year, l, csvNum(y.values[i])])
+          D.massa_uso.labels.map((l, i) => [year, l, csvNum(g.values[i])])
         ),
       };
     }
     if (key === "classes") {
-      const c = D.cos_classes;
+      const per = D.cos_classes.por_ano;
+      const c = (per && per[currentYear]) ? per[currentYear] : D.cos_classes;
       return {
-        name: "graficos-area-classes-cos-2025",
+        name: "graficos-area-classes-cos-" + currentYear,
         rows: [["classe_t_ha", "area_mha", "percentual"]].concat(
           c.labels.map((l, i) => [l + " t/ha", csvNum(c.areas_mha[i]), csvNum(c.pct[i])])
         ),
       };
     }
     if (key === "biomas_media") {
-      const B = D.biomas;
+      const per = D.biomas.por_ano;
+      const B = (per && per[currentYear]) ? per[currentYear] : D.biomas;
       return {
-        name: "graficos-cos-medio-biomas-2025",
+        name: "graficos-cos-medio-biomas-" + currentYear,
         rows: [["bioma", "t_ha"]].concat(B.labels.map((l, i) => [l, csvNum(B.medias[i])])),
       };
     }
     if (key === "biomas_massa") {
-      const B = D.biomas;
+      const per = D.biomas.por_ano;
+      const B = (per && per[currentYear]) ? per[currentYear] : D.biomas;
       return {
-        name: "graficos-massa-biomas-2025",
+        name: "graficos-massa-biomas-" + currentYear,
         rows: [["bioma", "Gt"]].concat(B.labels.map((l, i) => [l, csvNum(B.massas_gt[i])])),
       };
     }
-    const B = D.biomas;
+    const labels = D.biomas.labels;
+    const per = D.biomas.amostras_por_ano;
+    const totals = {
+      counts: Array.isArray(D.biomas.amostras) ? D.biomas.amostras : [],
+      pct: D.biomas.amostras_pct || [],
+    };
+    const A = state.samplesAllYears
+      ? totals
+      : ((per && per[currentYear]) ? per[currentYear] : totals);
     return {
-      name: "graficos-amostras-biomas",
+      name: "graficos-amostras-biomas-" + (state.samplesAllYears ? "todos-anos" : currentYear),
       rows: [["bioma", "amostras", "percentual"]].concat(
-        B.labels.map((l, i) => [l, B.amostras[i], csvNum(B.amostras_pct[i])])
+        labels.map((l, i) => [l, A.counts[i], csvNum(A.pct[i])])
       ),
     };
   }
@@ -1488,6 +1633,37 @@
     downloadBlob(csv.name + ".csv", new Blob([text], { type: "text/csv;charset=utf-8" }));
   }
 
+  function updateChartsYear(D, year) {
+    state.chartsYear = Number(year);
+    const m = state.chartMap || {};
+    if (m.uso) m.uso.setOption(usoOption(D, year), true);
+    if (m.classes) m.classes.setOption(classesOption(D, year), true);
+    if (m.biomasMedia) m.biomasMedia.setOption(biomasMediaOption(D, year), true);
+    if (m.biomasMassa) m.biomasMassa.setOption(biomasMassaOption(D, year), true);
+    if (m.amostras) m.amostras.setOption(amostrasOption(D, year, state.samplesAllYears), true);
+    document.querySelectorAll("[data-chart-year]").forEach((el) => { el.textContent = String(year); });
+    buildUsoClassesPicker(D);
+    updateSamplesLabel();
+  }
+
+  function updateSamplesLabel() {
+    const el = document.getElementById("samplesYearLabel");
+    const mode = document.getElementById("chartAmostrasMode");
+    if (!el) return;
+    el.textContent = (mode && mode.value === "todos") ? "todos os anos" : String(state.chartsYear);
+  }
+
+  function updateSamplesMode(D) {
+    const mode = document.getElementById("chartAmostrasMode");
+    state.samplesAllYears = !!(mode && mode.value === "todos");
+    if (state.chartMap && state.chartMap.amostras) {
+      state.chartMap.amostras.setOption(
+        amostrasOption(D, state.chartsYear, state.samplesAllYears), true
+      );
+    }
+    updateSamplesLabel();
+  }
+
   function initCharts() {
     if (state.chartsReady) return;
     const D = window.GRAFICOS_DATA;
@@ -1501,28 +1677,74 @@
       state.charts.push(ch);
       return ch;
     };
-    state.chartUso = mk("chartUso", usoOption(D, "2025"));
-    mk("chartClasses", classesOption(D));
-    mk("chartBiomasMedia", biomasMediaOption(D));
-    mk("chartBiomasMassa", biomasMassaOption(D));
-    mk("chartAmostras", amostrasOption(D));
-    const yearSel = $("#chartUsoYear");
+    const yearSel = $("#chartsYear");
+    const years = (D.meta && Array.isArray(D.meta.anos))
+      ? D.meta.anos
+      : [Number((D.meta && D.meta.ano) || 2025)];
     if (yearSel) {
-      yearSel.addEventListener("change", () => {
-        if (state.chartUso) state.chartUso.setOption(usoOption(D, yearSel.value), true);
+      yearSel.innerHTML = "";
+      years.forEach((y) => yearSel.add(new Option(String(y), String(y))));
+      yearSel.value = String((D.meta && D.meta.ano) || 2025);
+      state.chartsYear = Number(yearSel.value);
+    }
+    if (!state.usoSelected) initUsoSelection(D);
+    buildUsoClassesPicker(D);
+    state.chartMap = {
+      uso: mk("chartUso", usoOption(D, state.chartsYear)),
+      classes: mk("chartClasses", classesOption(D, state.chartsYear)),
+      biomasMedia: mk("chartBiomasMedia", biomasMediaOption(D, state.chartsYear)),
+      biomasMassa: mk("chartBiomasMassa", biomasMassaOption(D, state.chartsYear)),
+      amostras: mk("chartAmostras", amostrasOption(D, state.chartsYear, true)),
+    };
+    state.chartUso = state.chartMap.uso;
+    if (yearSel) {
+      yearSel.addEventListener("change", () => updateChartsYear(D, yearSel.value));
+    }
+    const modeSel = document.getElementById("chartAmostrasMode");
+    if (modeSel) modeSel.addEventListener("change", () => updateSamplesMode(D));
+    const ge1Btn = document.getElementById("usoClassesGe1");
+    if (ge1Btn) {
+      ge1Btn.addEventListener("click", () => {
+        const r = usoValueForYear(D, state.chartsYear);
+        if (r.MC && r.y) {
+          r.MC.codes.forEach((code, i) => {
+            state.usoSelected[code] = (Number(r.y.values[i]) || 0) >= 1;
+          });
+        }
+        buildUsoClassesPicker(D);
+        refreshUsoChart(D);
       });
     }
+    const allBtn = document.getElementById("usoClassesAll");
+    if (allBtn) {
+      allBtn.addEventListener("click", () => {
+        const MC = D.massa_classes;
+        if (MC) MC.codes.forEach((code) => { state.usoSelected[code] = true; });
+        buildUsoClassesPicker(D);
+        refreshUsoChart(D);
+      });
+    }
+    const noneBtn = document.getElementById("usoClassesNone");
+    if (noneBtn) {
+      noneBtn.addEventListener("click", () => {
+        const MC = D.massa_classes;
+        if (MC) MC.codes.forEach((code) => { state.usoSelected[code] = false; });
+        buildUsoClassesPicker(D);
+        refreshUsoChart(D);
+      });
+    }
+    updateSamplesLabel();
     document.querySelectorAll("[data-chart-export]").forEach((btn) => {
       btn.addEventListener("click", () => exportChart(btn.dataset.chartExport, btn.dataset.kind, D));
     });
     const note = $("#chartsNote");
     if (note) {
-      const nAmostras = D.biomas.amostras.reduce((a, b) => a + b, 0);
+      const nAmostras = Array.isArray(D.biomas.amostras) ? D.biomas.amostras.reduce((a, b) => a + b, 0) : 0;
       note.textContent =
         "Fonte: " + D.meta.fonte + " (" +
         fmtInt(D.meta.pixels || D.meta.amostra_pixels) + " pixels). Área total estimada: " +
         fmt1(D.cos_classes.total_mha) + " Mha. Amostras de treinamento: " +
-        fmtInt(nAmostras) + " pontos. Valores de 2025.";
+        fmtInt(nAmostras) + " pontos. Série 1985–2025; escolha o ano acima.";
     }
     window.addEventListener("resize", () => state.charts.forEach((c) => c.resize()));
   }

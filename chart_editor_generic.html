@@ -42,6 +42,8 @@
     color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:6px 8px}
   input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--brown);outline-offset:1px}
   input[type="range"]{width:100%;accent-color:var(--brown);cursor:pointer;margin:2px 0}
+  input[type="color"]{width:100%;height:30px;padding:2px;border:1px solid var(--border);
+    background:var(--surface);border-radius:7px;cursor:pointer}
   input[type="range"]:disabled{opacity:.45;cursor:not-allowed}
   .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .check{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--text);margin:6px 0;cursor:pointer}
@@ -52,6 +54,7 @@
   .series-name{font-size:11px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .hint{font-size:10px;color:var(--text2);line-height:1.45;margin:6px 0 0}
   #stage{overflow:auto;padding:18px 20px 26px;min-width:0}
+  #chartWrap{width:100%}
   #chart{width:100%;min-width:0;max-width:100%}
   #empty{display:none;margin:60px auto;max-width:520px;text-align:center;color:var(--text2);
     font-size:13px;line-height:1.6}
@@ -102,7 +105,11 @@
           <option value="'Courier New', Courier, monospace">Courier New</option>
         </select></label>
       <label class="field"><span>Tamanho base dos textos <b id="fontSizeVal">10 px</b></span>
-        <input type="range" id="fontSize" min="8" max="20" step="1" value="10"></label>
+        <input type="range" id="fontSize" min="8" max="40" step="1" value="10"></label>
+      <label class="field"><span>Fundo do gráfico</span>
+        <input type="color" id="bgColor" value="#ffffff"></label>
+      <label class="check"><input type="checkbox" id="showGrid" checked> Mostrar linhas de grade</label>
+      <label class="check"><input type="checkbox" id="showLabels" checked> Mostrar rótulos de valores</label>
       <label class="check"><input type="checkbox" id="titleBold" checked> Título em negrito</label>
       <label class="check"><input type="checkbox" id="textBold"> Textos, eixos e legenda em negrito</label>
       <label class="check"><input type="checkbox" id="showLegend" checked> Mostrar legenda</label>
@@ -111,6 +118,8 @@
         <input type="range" id="chartWidth" min="420" max="1800" step="20" value="1100" disabled></label>
       <label class="field"><span>Altura do gráfico <b id="heightVal">480 px</b></span>
         <input type="range" id="chartHeight" min="300" max="2000" step="20" value="480"></label>
+      <label class="check"><input type="checkbox" id="fitView"> Ajustar à tela (visualização)</label>
+      <p class="hint">Reduz só a visualização; o PNG/CSV mantêm o tamanho configurado.</p>
     </section>
 
     <section class="group" id="strokeGroup">
@@ -118,19 +127,37 @@
       <label class="field" id="lineWidthField"><span>Espessura das linhas <b id="lineWidthVal">2 px</b></span>
         <input type="range" id="lineWidth" min="0" max="8" step="0.5" value="2"></label>
       <label class="field" id="barWidthField"><span>Espessura das barras <b id="barWidthVal">20 px</b></span>
-        <input type="range" id="barWidth" min="4" max="48" step="1" value="20"></label>
+        <input type="range" id="barWidth" min="4" max="400" step="1" value="20"></label>
+      <label class="field" id="barRadiusField"><span>Cantos das barras <b id="barRadiusVal">0 px</b></span>
+        <input type="range" id="barRadius" min="0" max="24" step="1" value="0"></label>
+      <label class="check" id="barCenterField" style="display:none">
+        <input type="checkbox" id="barCenter" checked> Centralizar barra
+      </label>
+      <label class="field" id="barGapField" style="display:none">
+        <span>Distância ao eixo Y <b id="barGapVal">0 px</b></span>
+        <input type="range" id="barGap" min="0" max="800" step="5" value="0">
+      </label>
       <label class="field" id="paletteField"><span>Paleta do mapa de calor</span>
         <select id="palette"></select></label>
     </section>
 
     <section class="group">
       <h2>Cores</h2>
+      <label class="field"><span>Paleta rápida</span>
+        <select id="quickPalette">
+          <option value="">Cores atuais</option>
+          <option value="mapbiomas">MapBiomas (uso)</option>
+          <option value="laranja">Laranja</option>
+          <option value="verde">Verde</option>
+          <option value="azul">Azul</option>
+          <option value="cinza">Cinza</option>
+        </select></label>
       <div id="categoryColors"></div>
       <div id="seriesColors"></div>
       <p class="hint" id="colorsHint">Cada série tem um seletor de cor. Em barras com cores por categoria, edite cada categoria abaixo.</p>
     </section>
   </aside>
-  <section id="stage"><div id="chart"></div></section>
+  <section id="stage"><div id="chartWrap"><div id="chart"></div></div></section>
 </main>
 <div id="empty">
   <h1>Nenhum gráfico recebido</h1>
@@ -195,6 +222,9 @@
   const hasLine = types.has("line");
   const hasBar = types.has("bar");
   const hasHeatmap = types.has("heatmap");
+  const singleCatStack = seriesBase.length > 1 &&
+    seriesBase.every((x) => x.type === "bar" && x.stack) &&
+    xAxes[0] && xAxes[0].type === "category" && (xAxes[0].data || []).length === 1;
   const paletteList = base.color || ["#5470c6", "#91cc75", "#fac858", "#ee6666", "#73c0de", "#3ba272", "#fc8452", "#9a60b4", "#ea7ccc"];
 
   const state = {
@@ -214,6 +244,13 @@
     lineWidth: 2,
     barWidth: 20,
     palette: 0,
+    bgColor: toHex(base.backgroundColor) || T.surface,
+    showGrid: true,
+    showLabels: true,
+    barRadius: 0,
+    barGap: null,
+    barCenter: true,
+    fitView: false,
     categories: [],
     series: seriesBase.map((s, i) => {
       let col = "";
@@ -224,24 +261,40 @@
       return { name: s.name || ("Série " + (i + 1)), color: toHex(col) || "#8c3b1e" };
     }),
   };
+  const firstAxis0 = xAxes[0] || yAxes[0];
+  state.showGrid = !(firstAxis0 && firstAxis0.splitLine && firstAxis0.splitLine.show === false);
+  state.showLabels = seriesBase.some((s) => s.label && s.label.show !== false);
+  const firstBar0 = seriesBase.find((s) => s.type === "bar");
+  if (firstBar0 && firstBar0.itemStyle && isFinite(firstBar0.itemStyle.borderRadius)) {
+    state.barRadius = Number(firstBar0.itemStyle.borderRadius);
+  }
   // Barras com uma cor por categoria: edita-se cada categoria, não a série.
   const catAxisInfo = (() => {
-    if (seriesBase.length !== 1 || seriesBase[0].type !== "bar") return null;
-    const data = seriesBase[0].data || [];
-    if (!data.some((d) => d && d.itemStyle && d.itemStyle.color)) return null;
-    if (xAxes[0] && xAxes[0].type === "category") {
-      return { axis: "x", labels: xAxes[0].data || [] };
+    if (seriesBase.length !== 1) return null;
+    const s0 = seriesBase[0];
+    if (s0.type === "bar") {
+      if (xAxes[0] && xAxes[0].type === "category") {
+        return { axis: "x", labels: xAxes[0].data || [], data: s0.data || [], pie: false };
+      }
+      if (yAxes[0] && yAxes[0].type === "category") {
+        return { axis: "y", labels: yAxes[0].data || [], data: s0.data || [], pie: false };
+      }
+      return null;
     }
-    if (yAxes[0] && yAxes[0].type === "category") {
-      return { axis: "y", labels: yAxes[0].data || [] };
+    if (s0.type === "pie") {
+      const data = s0.data || [];
+      const labels = data.map((d, i) => (d && typeof d === "object" && d.name) || ("Item " + (i + 1)));
+      return { axis: null, labels: labels, data: data, pie: true };
     }
     return null;
   })();
   if (catAxisInfo) {
-    const data = seriesBase[0].data || [];
+    const data = catAxisInfo.data || [];
+    const seriesColor = toHex(seriesBase[0].itemStyle && seriesBase[0].itemStyle.color);
     state.categories = data.map((d, i) => ({
       label: String(catAxisInfo.labels[i] != null ? catAxisInfo.labels[i] : "Item " + (i + 1)),
-      color: toHex(d && d.itemStyle && d.itemStyle.color) || toHex(paletteList[i % paletteList.length]) || "#8c3b1e",
+      color: toHex(d && typeof d === "object" && d.itemStyle && d.itemStyle.color) ||
+        seriesColor || toHex(paletteList[i % paletteList.length]) || "#8c3b1e",
     }));
   }
 
@@ -251,7 +304,19 @@
     state.lineWidth = Number(firstLine.lineStyle.width);
   }
   const firstBar = seriesBase.find((s) => s.type === "bar");
-  if (firstBar && isFinite(firstBar.barMaxWidth)) state.barWidth = Number(firstBar.barMaxWidth);
+  if (firstBar && isFinite(firstBar.barMaxWidth)) {
+    state.barWidth = Number(firstBar.barMaxWidth);
+  } else if (firstBar && typeof firstBar.barWidth === "string") {
+    const pct = parseFloat(firstBar.barWidth);
+    if (isFinite(pct)) {
+      const g = (Array.isArray(base.grid) ? base.grid[0] : base.grid) || {};
+      const plot = Math.max(120, (payload.width || 800) - (Number(g.left) || 0) - (Number(g.right) || 0));
+      const xa = (Array.isArray(base.xAxis) ? base.xAxis[0] : base.xAxis) || {};
+      const ya = (Array.isArray(base.yAxis) ? base.yAxis[0] : base.yAxis) || {};
+      const cats = Math.max(1, (xa.data && xa.data.length) || (ya.data && ya.data.length) || 1);
+      state.barWidth = Math.max(4, Math.min(400, Math.round((plot / cats) * pct / 100)));
+    }
+  }
 
   // Paleta atual do heatmap, se reconhecível.
   if (hasHeatmap && base.visualMap && base.visualMap[0] && base.visualMap[0].inRange) {
@@ -270,9 +335,9 @@
   const clone = (v) => JSON.parse(JSON.stringify(v));
   const axisList = (a) => (a ? (Array.isArray(a) ? a : [a]) : []);
 
-  function buildOption() {
+  function buildOption(applyGap = true) {
     const o = clone(base);
-    o.backgroundColor = T.surface;
+    o.backgroundColor = state.bgColor;
     o.textStyle = Object.assign({}, o.textStyle, {
       fontFamily: state.fontFamily, fontSize: state.fontSize, color: T.text,
     });
@@ -312,6 +377,7 @@
       a.nameTextStyle = Object.assign({}, a.nameTextStyle, {
         color: T.text2, fontSize: state.fontSize, fontWeight: weight, fontFamily: state.fontFamily,
       });
+      a.splitLine = Object.assign({}, a.splitLine, { show: state.showGrid });
     });
     ya.forEach((a) => {
       a.axisLabel = Object.assign({}, a.axisLabel, {
@@ -320,6 +386,7 @@
       a.nameTextStyle = Object.assign({}, a.nameTextStyle, {
         color: T.text2, fontSize: state.fontSize, fontWeight: weight, fontFamily: state.fontFamily,
       });
+      a.splitLine = Object.assign({}, a.splitLine, { show: state.showGrid });
     });
     if (xa[0]) xa[0].name = state.xName;
     if (ya[0]) ya[0].name = state.yName;
@@ -338,13 +405,22 @@
     const series = o.series || [];
     const hasCats = state.categories.length > 0 && series.length === 1;
     series.forEach((s, i) => {
-      if (hasCats && s.type === "bar") {
+      if (hasCats && (s.type === "bar" || s.type === "pie")) {
         if (Array.isArray(s.data)) {
-          s.data.forEach((d, di) => {
-            if (d && typeof d === "object" && !Array.isArray(d) && state.categories[di]) {
-              d.itemStyle = Object.assign({}, d.itemStyle, { color: state.categories[di].color });
-            }
-          });
+          if (s.type === "bar" && s.data.every((d) => typeof d === "number")) {
+            s.data = s.data.map((v, di) => ({
+              value: v,
+              itemStyle: { color: state.categories[di] ? state.categories[di].color : undefined },
+            }));
+          } else {
+            s.data.forEach((d, di) => {
+              const cat = state.categories[di];
+              if (d && typeof d === "object" && !Array.isArray(d) && cat) {
+                d.itemStyle = Object.assign({}, d.itemStyle, { color: cat.color });
+                if (s.type === "pie") d.name = cat.label;
+              }
+            });
+          }
         }
       } else {
         const col = state.series[i] ? state.series[i].color : T.brown;
@@ -362,14 +438,60 @@
             });
           }
         }
-        if (s.type === "bar") s.barMaxWidth = state.barWidth;
+        if (s.type === "bar") {
+          s.barMaxWidth = state.barWidth;
+          s.itemStyle = Object.assign({}, s.itemStyle, { borderRadius: state.barRadius });
+        }
       }
-      if (s.type === "bar" && hasCats) s.barMaxWidth = state.barWidth;
+      if (s.type === "bar" && hasCats) {
+        s.barMaxWidth = state.barWidth;
+        s.itemStyle = Object.assign({}, s.itemStyle, { borderRadius: state.barRadius });
+      }
+      if (s.type === "bar" || s.type === "pie") {
+        s.label = Object.assign({}, s.label, {
+          show: state.showLabels,
+          fontSize: state.fontSize,
+          fontFamily: state.fontFamily,
+          fontWeight: weight,
+        });
+        if (s.type === "bar" && state.showLabels && !s.label.formatter) {
+          s.label.formatter = (p) => fmt1(p.value);
+        }
+        if (s.type === "pie" && state.showLabels && !s.label.formatter) {
+          s.label.formatter = (p) => p.name + "\n" + fmt1(p.percent) + "%";
+        }
+      }
+      if (s.markLine && s.markLine.label) {
+        s.markLine.label.fontSize = Math.max(8, state.fontSize - 1);
+        s.markLine.label.fontFamily = state.fontFamily;
+      }
     });
 
     if (hasCats && catAxisInfo) {
       const axisArr = catAxisInfo.axis === "x" ? xa : ya;
       if (axisArr[0]) axisArr[0].data = state.categories.map((c) => c.label);
+    }
+
+    if (o.graphic) {
+      const gs = Array.isArray(o.graphic) ? o.graphic : [o.graphic];
+      gs.forEach((g) => { if (g && g.style) g.style.fontSize = state.fontSize + 2; });
+      o.graphic = gs;
+    }
+
+    if (applyGap && singleCatStack && !hasCats) {
+      const gs = Array.isArray(o.grid) ? o.grid : [o.grid || {}];
+      const g0 = gs[0] || {};
+      const chartW = chartEl.clientWidth || payload.width || 800;
+      const plotW = Math.max(120, chartW - (Number(g0.left) || 0) - (Number(g0.right) || 0));
+      const barW = Math.max(4, Number(state.barWidth) || 20);
+      const maxGap = Math.max(0, Math.round((plotW - barW) / 2));
+      const gap = state.barCenter
+        ? maxGap
+        : Math.max(0, Math.min(Number(state.barGap) || 0, maxGap));
+      // Reduz a área do gráfico à direita; a barra continua centrada e com a
+      // mesma espessura, mas fica mais perto do eixo Y.
+      g0.right = Math.max(8, Math.round(chartW - (Number(g0.left) || 0) - barW - 2 * gap));
+      o.grid = gs;
     }
 
     // Mapa de calor.
@@ -388,13 +510,59 @@
   }
 
   function render() {
-    if (state.widthAuto || !state.chartWidth) chartEl.style.width = "100%";
-    else chartEl.style.width = Math.round(state.chartWidth) + "px";
+    const stage = document.getElementById("stage");
+    const wrap = document.getElementById("chartWrap");
+    const stageW = stage ? Math.max(200, stage.clientWidth - 40) : 600;
+    // Antes de medir, desfaz a escala/anterior. Sem isso, ao desligar o ajuste
+    // (ou redimensionar) o canvas era medido dentro do wrapper já reduzido.
+    chartEl.style.transform = "";
+    chartEl.style.transformOrigin = "";
+    chartEl.style.maxWidth = state.fitView ? "none" : "100%";
+    if (!state.fitView && wrap) {
+      wrap.style.width = "";
+      wrap.style.height = "";
+      wrap.style.margin = "";
+    }
+    if (state.fitView) {
+      const natural = (state.widthAuto || !state.chartWidth) ? stageW : Math.round(state.chartWidth);
+      chartEl.style.width = natural + "px";
+    } else if (state.widthAuto || !state.chartWidth) {
+      chartEl.style.width = "100%";
+    } else {
+      chartEl.style.width = Math.round(state.chartWidth) + "px";
+    }
     const w = chartEl.clientWidth || 600;
     const h = Math.max(300, Math.min(2000, Math.round(state.chartHeight)));
     chartEl.style.height = h + "px";
     if (chart.getWidth() !== w || chart.getHeight() !== h) chart.resize({ width: w, height: h });
-    chart.setOption(buildOption(), true);
+    chart.setOption(buildOption(true), true);
+    applyFitView();
+    requestAnimationFrame(applyFitView);
+  }
+
+  function applyFitView() {
+    const stage = document.getElementById("stage");
+    const wrap = document.getElementById("chartWrap");
+    if (!stage || !wrap) return;
+    if (!state.fitView) {
+      chartEl.style.transform = "";
+      chartEl.style.transformOrigin = "";
+      wrap.style.width = "";
+      wrap.style.height = "";
+      wrap.style.margin = "";
+      return;
+    }
+    const w = chartEl.clientWidth;
+    const h = chartEl.clientHeight;
+    if (!w || !h) return;
+    const availW = Math.max(200, stage.clientWidth - 44);
+    const availH = Math.max(200, stage.clientHeight - 44);
+    const s = Math.min(1, availW / w, availH / h);
+    chartEl.style.transformOrigin = "top left";
+    chartEl.style.transform = "scale(" + s + ")";
+    wrap.style.width = Math.round(w * s) + "px";
+    wrap.style.height = Math.round(h * s) + "px";
+    wrap.style.margin = "0 auto";
   }
 
   function downloadBlob(name, blob) {
@@ -409,10 +577,10 @@
     const s = String(v == null ? "" : v);
     return /[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
-  const csvNum = (v) => (v == null || v === "" || !isFinite(v) ? "" : Number(v).toFixed(2).replace(".", ","));
+  const csvNum = (v) => (v == null || v === "" || !isFinite(v) ? "" : Number(v).toFixed(1).replace(".", ","));
 
   function exportCsv() {
-    const o = buildOption();
+    const o = buildOption(false);
     const xs = axisList(o.xAxis);
     const ys = axisList(o.yAxis);
     const x0 = xs[0] || {};
@@ -484,7 +652,7 @@
 
   function exportPng() {
     const go = () => {
-      const url = chart.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: T.surface });
+      const url = chart.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: state.bgColor });
       const a = document.createElement("a");
       a.href = url; a.download = fileBase + "_editado.png";
       document.body.appendChild(a); a.click(); a.remove();
@@ -545,6 +713,28 @@
     textBold: (on) => { state.textBold = on; },
   };
 
+  const QUICK_PALETTES = {
+    mapbiomas: ["#1f8d49", "#7dc975", "#d6bc74", "#edde8e", "#f5b3c8", "#ffefc3", "#2532e4", "#ffaa5f", "#d4271e", "#519799"],
+    laranja: ["#fff7bc", "#fee391", "#fec44f", "#fe9929", "#ec7014", "#cc4c02", "#993404", "#662506"],
+    verde: ["#f7fcf5", "#e5f5e0", "#c7e9c0", "#a1d99b", "#74c476", "#41ab5d", "#238b45", "#006d2c"],
+    azul: ["#f7fbff", "#deebf7", "#c6dbef", "#9ecae1", "#6baed6", "#4292c6", "#2171b5", "#08306b"],
+    cinza: ["#f7f7f7", "#d9d9d9", "#bdbdbd", "#969696", "#737373", "#525252", "#252525"],
+  };
+
+  function applyQuickPalette(key) {
+    const colors = QUICK_PALETTES[key];
+    if (!colors) return;
+    if (state.categories.length) {
+      state.categories.forEach((c, i) => { c.color = colors[i % colors.length]; });
+      buildCategoryColors();
+    }
+    if (state.series.length) {
+      state.series.forEach((c, i) => { c.color = colors[i % colors.length]; });
+      buildSeriesColors();
+    }
+    render();
+  }
+
   function syncInputs() {
     $("#title").value = state.title;
     $("#subtitle").value = state.subtitle;
@@ -555,6 +745,9 @@
     $("#fontFamily").value = state.fontFamily;
     $("#fontSize").value = state.fontSize;
     $("#fontSizeVal").textContent = state.fontSize + " px";
+    $("#bgColor").value = state.bgColor;
+    $("#showGrid").checked = state.showGrid;
+    $("#showLabels").checked = state.showLabels;
     $("#titleBold").checked = state.titleBold;
     $("#textBold").checked = state.textBold;
     $("#showLegend").checked = state.showLegend;
@@ -567,12 +760,32 @@
     }
     $("#chartHeight").value = state.chartHeight;
     $("#heightVal").textContent = Math.round(state.chartHeight) + " px";
+    $("#fitView").checked = state.fitView;
     $("#lineWidthField").style.display = hasLine ? "block" : "none";
     $("#lineWidth").value = state.lineWidth;
     $("#lineWidthVal").textContent = state.lineWidth + " px";
     $("#barWidthField").style.display = hasBar ? "block" : "none";
     $("#barWidth").value = state.barWidth;
     $("#barWidthVal").textContent = state.barWidth + " px";
+    $("#barRadiusField").style.display = hasBar ? "block" : "none";
+    $("#barRadius").value = state.barRadius;
+    $("#barRadiusVal").textContent = state.barRadius + " px";
+    $("#barCenterField").style.display = singleCatStack ? "flex" : "none";
+    $("#barGapField").style.display = singleCatStack ? "block" : "none";
+    if (singleCatStack) {
+      const g0 = (Array.isArray(base.grid) ? base.grid[0] : base.grid) || {};
+      const plotW = Math.max(120, (chartEl.clientWidth || payload.width || 800) -
+        (Number(g0.left) || 0) - (Number(g0.right) || 0));
+      const centered = Math.max(0, Math.round((plotW - state.barWidth) / 2));
+      const gap = state.barCenter
+        ? centered
+        : Math.max(0, Math.min(Number(state.barGap) || 0, centered));
+      $("#barGap").max = String(Math.max(20, centered));
+      $("#barGap").disabled = state.barCenter;
+      $("#barGap").value = String(gap);
+      $("#barGapVal").textContent = gap + " px";
+      $("#barCenter").checked = state.barCenter;
+    }
     $("#paletteField").style.display = hasHeatmap ? "block" : "none";
     if (hasHeatmap) $("#palette").value = String(state.palette);
     const hasCats = state.categories.length > 0;
@@ -601,6 +814,24 @@
       else render();
     });
     $("#fontSize").addEventListener("input", (e) => { state.fontSize = Number(e.target.value); $("#fontSizeVal").textContent = state.fontSize + " px"; render(); });
+    $("#bgColor").addEventListener("input", (e) => { state.bgColor = e.target.value; render(); });
+    $("#showGrid").addEventListener("change", (e) => { state.showGrid = e.target.checked; render(); });
+    $("#showLabels").addEventListener("change", (e) => { state.showLabels = e.target.checked; render(); });
+    $("#barRadius").addEventListener("input", (e) => { state.barRadius = Number(e.target.value); $("#barRadiusVal").textContent = state.barRadius + " px"; render(); });
+    $("#barCenter").addEventListener("change", (e) => {
+      state.barCenter = e.target.checked;
+      if (state.barCenter) state.barGap = null;
+      syncInputs();
+      render();
+    });
+    $("#barGap").addEventListener("input", (e) => {
+      state.barCenter = false;
+      state.barGap = Number(e.target.value);
+      $("#barCenter").checked = false;
+      $("#barGapVal").textContent = state.barGap + " px";
+      render();
+    });
+    $("#quickPalette").addEventListener("change", (e) => applyQuickPalette(e.target.value));
     $("#titleBold").addEventListener("change", (e) => { state.titleBold = e.target.checked; render(); });
     $("#textBold").addEventListener("change", (e) => { state.textBold = e.target.checked; render(); });
     $("#showLegend").addEventListener("change", (e) => { state.showLegend = e.target.checked; render(); });
@@ -615,6 +846,7 @@
       syncInputs(); render();
     });
     $("#chartHeight").addEventListener("input", (e) => { state.chartHeight = Number(e.target.value); $("#heightVal").textContent = state.chartHeight + " px"; render(); });
+    $("#fitView").addEventListener("change", (e) => { state.fitView = e.target.checked; render(); });
     $("#lineWidth").addEventListener("input", (e) => { state.lineWidth = Number(e.target.value); $("#lineWidthVal").textContent = state.lineWidth + " px"; render(); });
     $("#barWidth").addEventListener("input", (e) => { state.barWidth = Number(e.target.value); $("#barWidthVal").textContent = state.barWidth + " px"; render(); });
     $("#palette").addEventListener("change", (e) => { state.palette = Number(e.target.value); render(); });
@@ -663,6 +895,13 @@
       buildCategoryColors(); buildSeriesColors(); syncInputs(); render();
     });
     window.addEventListener("resize", () => { chart.resize(); render(); });
+    if (window.ResizeObserver) {
+      const ro = new ResizeObserver(() => {
+        if (state.fitView) applyFitView();
+      });
+      const stage = document.getElementById("stage");
+      if (stage) ro.observe(stage);
+    }
   }
 
   if (document.fonts && document.fonts.load) {

@@ -33,7 +33,7 @@
   function safeOption(inst) {
     const raw = inst.getOption();
     const pick = {};
-    ["color", "title", "legend", "grid", "xAxis", "yAxis", "visualMap", "series", "dataset"]
+    ["color", "title", "legend", "grid", "xAxis", "yAxis", "visualMap", "series", "dataset", "graphic", "tooltip"]
       .forEach((k) => { if (raw[k] != null) pick[k] = raw[k]; });
     try {
       return JSON.parse(JSON.stringify(pick, (k, v) => (typeof v === "function" ? undefined : v)));

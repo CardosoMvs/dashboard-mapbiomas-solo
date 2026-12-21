@@ -901,32 +901,46 @@
           <p class="lede">Distribuições e comparativos de estoque de COS para materiais de divulgação.</p>
         </div>
       </section>
+      <div class="charts-toolbar">
+        <label for="chartsYear">Ano</label>
+        <select id="chartsYear" class="px-select-inline"></select>
+      </div>
       <div class="charts-grid">
         <section class="card chart-card">
           <div class="card-head">
-            <div><h2>Massa de COS por cobertura e uso</h2><p>Gt de COS por classe agrupada.</p></div>
-            <select id="chartUsoYear" class="px-select-inline">
-              <option value="2025">2025</option>
-              <option value="2024">2024</option>
-            </select>
+            <div><h2>Massa de COS por cobertura e uso</h2><p>Gt de COS por cobertura e uso em <span data-chart-year>2025</span>.</p></div>
             <div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-chart-export="uso" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-chart-export="uso" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button></div>
           </div>
+          <details class="uso-classes" id="usoClassesPanel">
+            <summary>
+              <span class="uso-classes-arrow">▸</span>
+              <span class="uso-classes-title">Classes do gráfico</span>
+              <span class="uso-classes-badge"><b id="usoClassesCount">0</b>/<span id="usoClassesTotal">0</span> ativas</span>
+              <span class="uso-classes-hint">clique para escolher</span>
+            </summary>
+            <div class="uso-classes-list" id="usoClassesList"></div>
+            <div class="uso-classes-actions">
+              <button type="button" class="px-btn" id="usoClassesGe1">≥ 1 Gt</button>
+              <button type="button" class="px-btn" id="usoClassesAll">Todas</button>
+              <button type="button" class="px-btn" id="usoClassesNone">Nenhuma</button>
+            </div>
+          </details>
           <div class="chart-box" id="chartUso"></div>
         </section>
         <section class="card chart-card">
-          <div class="card-head"><div><h2>Área por classe de COS</h2><p>Percentual da área e Mha em 2025.</p></div><div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-chart-export="classes" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-chart-export="classes" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button></div></div>
+          <div class="card-head"><div><h2>Área por classe de COS</h2><p>Percentual da área e Mha em <span data-chart-year>2025</span>.</p></div><div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-chart-export="classes" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-chart-export="classes" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button></div></div>
           <div class="chart-box" id="chartClasses"></div>
         </section>
         <section class="card chart-card">
-          <div class="card-head"><div><h2>COS médio nos biomas</h2><p>t/ha em 2025.</p></div><div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-chart-export="biomas_media" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-chart-export="biomas_media" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button></div></div>
+          <div class="card-head"><div><h2>COS médio nos biomas</h2><p>t/ha em <span data-chart-year>2025</span>.</p></div><div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-chart-export="biomas_media" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-chart-export="biomas_media" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button></div></div>
           <div class="chart-box" id="chartBiomasMedia"></div>
         </section>
         <section class="card chart-card">
-          <div class="card-head"><div><h2>Massa de COS nos biomas</h2><p>Gt em 2025.</p></div><div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-chart-export="biomas_massa" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-chart-export="biomas_massa" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button></div></div>
+          <div class="card-head"><div><h2>Massa de COS nos biomas</h2><p>Gt em <span data-chart-year>2025</span>.</p></div><div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-chart-export="biomas_massa" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-chart-export="biomas_massa" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button></div></div>
           <div class="chart-box" id="chartBiomasMassa"></div>
         </section>
         <section class="card chart-card span2">
-          <div class="card-head"><div><h2>Amostras de COS por bioma</h2><p>Número de amostras de treinamento e participação (%).</p></div><div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-chart-export="amostras" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-chart-export="amostras" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button></div></div>
+          <div class="card-head"><div><h2>Amostras de COS por bioma</h2><p>Número de amostras de treinamento e participação (%) em <span id="samplesYearLabel">2025</span>.</p></div><select id="chartAmostrasMode" class="px-select-inline"><option value="ano">Ano selecionado</option><option value="todos" selected>Todos os anos</option></select><div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-chart-export="amostras" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-chart-export="amostras" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button></div></div>
           <div class="chart-box" id="chartAmostras"></div>
         </section>
       </div>
