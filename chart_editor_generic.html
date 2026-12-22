@@ -71,9 +71,10 @@
 <header>
   <div class="head-title">
     <h1>Editor de gráfico</h1>
-    <p>Personalize textos, eixos, cores, traços e tamanho. As edições ficam só nesta aba.</p>
+    <p>Personalize textos, eixos, cores, traços e tamanho. O link é atualizado automaticamente; use “Copiar link” para compartilhar.</p>
   </div>
   <div class="actions">
+    <button type="button" class="btn" id="copyLink">Copiar link</button>
     <button type="button" class="btn" id="reset">Restaurar padrão</button>
     <button type="button" class="btn" id="csv">Baixar CSV</button>
     <button type="button" class="btn primary" id="png">Baixar PNG</button>
@@ -108,7 +109,8 @@
         <input type="range" id="fontSize" min="8" max="40" step="1" value="10"></label>
       <label class="field"><span>Fundo do gráfico</span>
         <input type="color" id="bgColor" value="#ffffff"></label>
-      <label class="check"><input type="checkbox" id="showGrid" checked> Mostrar linhas de grade</label>
+      <label class="check"><input type="checkbox" id="showGridH" checked> Linhas de grade horizontais</label>
+      <label class="check"><input type="checkbox" id="showGridV"> Linhas de grade verticais</label>
       <label class="check"><input type="checkbox" id="showLabels" checked> Mostrar rótulos de valores</label>
       <label class="check"><input type="checkbox" id="titleBold" checked> Título em negrito</label>
       <label class="check"><input type="checkbox" id="textBold"> Textos, eixos e legenda em negrito</label>
@@ -128,6 +130,9 @@
         <input type="range" id="lineWidth" min="0" max="8" step="0.5" value="2"></label>
       <label class="field" id="barWidthField"><span>Espessura das barras <b id="barWidthVal">20 px</b></span>
         <input type="range" id="barWidth" min="4" max="400" step="1" value="20"></label>
+      <label class="field" id="barFillField"><span>Largura das barras (% da categoria) <b id="barFillVal">54%</b></span>
+        <input type="range" id="barFill" min="10" max="100" step="1" value="54"></label>
+      <p class="hint" id="barFillHint">Quanto maior, mais próximas as barras.</p>
       <label class="field" id="barRadiusField"><span>Cantos das barras <b id="barRadiusVal">0 px</b></span>
         <input type="range" id="barRadius" min="0" max="24" step="1" value="0"></label>
       <label class="check" id="barCenterField" style="display:none">
@@ -139,6 +144,39 @@
       </label>
       <label class="field" id="paletteField"><span>Paleta do mapa de calor</span>
         <select id="palette"></select></label>
+    </section>
+
+    <section class="group" id="labelGroup">
+      <h2>Rótulos</h2>
+      <label class="field" id="catDirField"><span id="catDirLabel">Direção dos títulos (eixo X)</span>
+        <select id="catDir">
+          <option value="0">Horizontal</option>
+          <option value="30">Diagonal</option>
+          <option value="90">Vertical</option>
+        </select></label>
+      <label class="field" id="labelPosField"><span>Posição dos valores</span>
+        <select id="labelPos">
+          <option value="top">Fora</option>
+          <option value="inside">Dentro</option>
+        </select></label>
+      <label class="field" id="labelColorField"><span>Cor dos valores</span>
+        <input type="color" id="labelColor" value="#000000"></label>
+      <label class="field" id="barValueSizeField"><span>Tamanho dos valores <b id="barValueSizeVal">11 px</b></span>
+        <input type="range" id="barValueSize" min="8" max="40" step="1" value="11"></label>
+      <label class="check" id="showPctField"><input type="checkbox" id="showPct"> Mostrar porcentagem abaixo do valor</label>
+      <div id="pieFields">
+        <label class="check"><input type="checkbox" id="pieName"> Mostrar nome da classe (ex.: 60–70 t/ha)</label>
+        <label class="check"><input type="checkbox" id="piePct" checked> Mostrar porcentagem (%)</label>
+        <label class="check"><input type="checkbox" id="pieArea" checked> Mostrar área (Mha) abaixo</label>
+        <label class="field"><span>Posição dos rótulos</span>
+          <select id="piePos">
+            <option value="outside">Fora</option>
+            <option value="inside">Dentro</option>
+          </select></label>
+        <label class="field"><span>Distância das setas <b id="pieLineVal">8 px</b></span>
+          <input type="range" id="pieLine" min="0" max="40" step="1" value="8"></label>
+      </div>
+      <p class="hint">Dentro da barra, o padrão é branco; fora, preto. Você pode ajustar a cor.</p>
     </section>
 
     <section class="group">
@@ -172,11 +210,23 @@
 
   function readPayload() {
     if (!location.hash.startsWith("#g=")) return null;
-    try { return JSON.parse(decodeURIComponent(location.hash.slice(3))); }
+    const raw = location.hash.slice(1);
+    const cut = raw.indexOf("&s=");
+    const gPart = cut >= 0 ? raw.slice(2, cut) : raw.slice(2);
+    let data;
+    try { data = JSON.parse(decodeURIComponent(gPart)); }
     catch (e) { return null; }
+    if (cut >= 0) {
+      try { data.edited = JSON.parse(decodeURIComponent(raw.slice(cut + 3))); }
+      catch (e) { data.edited = null; }
+    }
+    return data;
   }
   const payload = readPayload();
   if (!payload || !payload.option) { $("#empty").style.display = "block"; return; }
+  const baseHash = location.hash.indexOf("&s=") >= 0
+    ? location.hash.slice(0, location.hash.indexOf("&s="))
+    : location.hash;
 
   const theme = payload.theme || {};
   const root = document.documentElement.style;
@@ -221,32 +271,72 @@
   const types = new Set(seriesBase.map((s) => s.type));
   const hasLine = types.has("line");
   const hasBar = types.has("bar");
+  const hasPie = types.has("pie");
   const hasHeatmap = types.has("heatmap");
+  const catAxis = (() => {
+    if (xAxes[0] && xAxes[0].type === "category" && (xAxes[0].data || []).length > 1) return "x";
+    if (yAxes[0] && yAxes[0].type === "category" && (yAxes[0].data || []).length > 1) return "y";
+    return null;
+  })();
+  const barFillApplicable = !!catAxis && seriesBase.length === 1 && seriesBase[0].type === "bar";
   const singleCatStack = seriesBase.length > 1 &&
     seriesBase.every((x) => x.type === "bar" && x.stack) &&
     xAxes[0] && xAxes[0].type === "category" && (xAxes[0].data || []).length === 1;
   const paletteList = base.color || ["#5470c6", "#91cc75", "#fac858", "#ee6666", "#73c0de", "#3ba272", "#fc8452", "#9a60b4", "#ea7ccc"];
 
+  const fontAxis = catAxis === "y" ? yAxes[0] : xAxes[0];
+  const baseFontSize = (() => {
+    const n = Number(fontAxis && fontAxis.axisLabel && fontAxis.axisLabel.fontSize);
+    return isFinite(n) && n >= 8 && n <= 40 ? Math.round(n) : 10;
+  })();
+  const firstMark = seriesBase.find((s) => s.type === "bar" || s.type === "pie") || {};
+  const firstMarkLabel = firstMark.label || null;
+  const firstPie = seriesBase.find((s) => s.type === "pie") || null;
+  const basePiePos = (firstPie && firstPie.label && firstPie.label.position) || "outside";
+  const basePieLine = firstPie && firstPie.labelLine && isFinite(firstPie.labelLine.length)
+    ? Number(firstPie.labelLine.length) : 8;
+  const baseBarValueSize = (() => {
+    const n = Number(firstMarkLabel && firstMarkLabel.fontSize);
+    return isFinite(n) && n >= 8 && n <= 40 ? Math.round(n) : baseFontSize;
+  })();
+  const baseFontFamily = (base.textStyle && base.textStyle.fontFamily) ||
+    (xAxes[0] && xAxes[0].axisLabel && xAxes[0].axisLabel.fontFamily) || DEFAULT_FONT;
+  const baseTextBold = !!(fontAxis && fontAxis.axisLabel && fontAxis.axisLabel.fontWeight === "bold");
+  const defaultWidthAuto = !(payload.exportWidth > 0);
+  const defaultChartWidth = payload.exportWidth > 0 ? Number(payload.exportWidth) : null;
+  const defaultChartHeight = Math.max(300, Math.min(2000, Math.round(payload.exportHeight || payload.height || 480)));
   const state = {
     title: payload.title || "",
     subtitle: payload.subtitle || "",
     xName: (xAxes[0] && xAxes[0].name) || "",
     yName: (yAxes[0] && yAxes[0].name) || "",
     y2Name: yAxes[1] ? (yAxes[1].name || "") : null,
-    fontFamily: DEFAULT_FONT,
-    fontSize: 10,
+    fontFamily: baseFontFamily,
+    fontSize: baseFontSize,
     titleBold: true,
-    textBold: false,
+    textBold: baseTextBold,
     showLegend: !!(base.legend && base.legend[0] && base.legend[0].show !== false),
-    widthAuto: true,
-    chartWidth: null,
-    chartHeight: Math.max(300, Math.min(2000, Math.round(payload.height || 480))),
+    widthAuto: defaultWidthAuto,
+    chartWidth: defaultChartWidth,
+    chartHeight: defaultChartHeight,
     lineWidth: 2,
     barWidth: 20,
+    barFill: 54,
     palette: 0,
     bgColor: toHex(base.backgroundColor) || T.surface,
-    showGrid: true,
+    showGridH: true,
+    showGridV: false,
     showLabels: true,
+    catDir: 0,
+    labelPos: "top",
+    labelColor: "#000000",
+    barValueSize: baseBarValueSize,
+    showPct: seriesBase.some((s) => s.showPct === true),
+    pieName: false,
+    piePct: true,
+    pieArea: true,
+    piePos: basePiePos === "inside" ? "inside" : "outside",
+    pieLine: basePieLine,
     barRadius: 0,
     barGap: null,
     barCenter: true,
@@ -261,8 +351,10 @@
       return { name: s.name || ("Série " + (i + 1)), color: toHex(col) || "#8c3b1e" };
     }),
   };
-  const firstAxis0 = xAxes[0] || yAxes[0];
-  state.showGrid = !(firstAxis0 && firstAxis0.splitLine && firstAxis0.splitLine.show === false);
+  const xAxis0 = xAxes[0];
+  const yAxis0 = yAxes[0];
+  state.showGridH = !(yAxis0 && yAxis0.splitLine && yAxis0.splitLine.show === false);
+  state.showGridV = !!(xAxis0 && xAxis0.splitLine && xAxis0.splitLine.show !== false);
   state.showLabels = seriesBase.some((s) => s.label && s.label.show !== false);
   const firstBar0 = seriesBase.find((s) => s.type === "bar");
   if (firstBar0 && firstBar0.itemStyle && isFinite(firstBar0.itemStyle.borderRadius)) {
@@ -318,6 +410,29 @@
     }
   }
 
+  // Largura percentual da categoria (aproximar barras).
+  let defaultBarFill = 54;
+  if (barFillApplicable && firstBar) {
+    if (typeof firstBar.barWidth === "string" && /%$/.test(firstBar.barWidth)) {
+      defaultBarFill = Math.max(10, Math.min(100, Math.round(parseFloat(firstBar.barWidth))));
+    } else if (isFinite(firstBar.barMaxWidth)) {
+      const g = (Array.isArray(base.grid) ? base.grid[0] : base.grid) || {};
+      const plotW = Math.max(120, (payload.width || 800) - (Number(g.left) || 0) - (Number(g.right) || 0));
+      const cats = Math.max(1, (xAxes[0].data || []).length);
+      const band = plotW / cats;
+      defaultBarFill = Math.max(10, Math.min(100, Math.round((Number(firstBar.barMaxWidth) / band) * 100)));
+    }
+  }
+  state.barFill = defaultBarFill;
+
+  // Rótulos das barras verticais (categoria no eixo X).
+  const firstBarLabel = firstBar && firstBar.label ? firstBar.label : null;
+  const rot = Number(xAxes[0] && xAxes[0].axisLabel && xAxes[0].axisLabel.rotate);
+  state.catDir = (rot === 30 || rot === 90) ? rot : 0;
+  state.labelPos = firstBarLabel && firstBarLabel.position === "inside" ? "inside" : "top";
+  state.labelColor = toHex(firstMarkLabel && firstMarkLabel.color) ||
+    (state.labelPos === "inside" ? "#ffffff" : "#000000");
+
   // Paleta atual do heatmap, se reconhecível.
   if (hasHeatmap && base.visualMap && base.visualMap[0] && base.visualMap[0].inRange) {
     const cur = (base.visualMap[0].inRange.color || []).join("|");
@@ -325,6 +440,13 @@
     if (idx >= 0) state.palette = idx;
   }
   const defaultPalette = state.palette;
+
+  // Restaura a personalização recebida por link.
+  if (payload.edited && typeof payload.edited === "object") {
+    Object.assign(state, payload.edited);
+    if (!Array.isArray(state.categories)) state.categories = [];
+    if (!Array.isArray(state.series)) state.series = [];
+  }
 
   const fileBase = payload.fileBase || "grafico";
   $("#app").hidden = false;
@@ -361,10 +483,11 @@
     if (grids.length) {
       grids.forEach((g) => {
         g.top = Math.max(Number(g.top) || 0, titleH);
+        g.containLabel = true;
       });
       o.grid = grids;
     } else {
-      o.grid = { top: titleH };
+      o.grid = { top: titleH, containLabel: true };
     }
 
     // Eixos.
@@ -377,7 +500,7 @@
       a.nameTextStyle = Object.assign({}, a.nameTextStyle, {
         color: T.text2, fontSize: state.fontSize, fontWeight: weight, fontFamily: state.fontFamily,
       });
-      a.splitLine = Object.assign({}, a.splitLine, { show: state.showGrid });
+      a.splitLine = Object.assign({}, a.splitLine, { show: state.showGridV });
     });
     ya.forEach((a) => {
       a.axisLabel = Object.assign({}, a.axisLabel, {
@@ -386,11 +509,21 @@
       a.nameTextStyle = Object.assign({}, a.nameTextStyle, {
         color: T.text2, fontSize: state.fontSize, fontWeight: weight, fontFamily: state.fontFamily,
       });
-      a.splitLine = Object.assign({}, a.splitLine, { show: state.showGrid });
+      a.splitLine = Object.assign({}, a.splitLine, { show: state.showGridH });
     });
     if (xa[0]) xa[0].name = state.xName;
     if (ya[0]) ya[0].name = state.yName;
     if (ya[1] && state.y2Name != null) ya[1].name = state.y2Name;
+
+    // Direção dos títulos das barras (eixo de categorias).
+    if (catAxis) {
+      const catAx = catAxis === "x" ? xa[0] : ya[0];
+      if (catAx) catAx.axisLabel = Object.assign({}, catAx.axisLabel, { rotate: state.catDir });
+      if (catAxis === "x" && state.catDir) {
+        const extra = state.catDir >= 90 ? 46 : 18;
+        grids.forEach((g) => { g.bottom = (Number(g.bottom) || 0) + extra; });
+      }
+    }
 
     // Legenda.
     const legs = axisList(o.legend);
@@ -404,6 +537,16 @@
     // Séries.
     const series = o.series || [];
     const hasCats = state.categories.length > 0 && series.length === 1;
+    const applyBarSizing = (s) => {
+      if (barFillApplicable) {
+        s.barWidth = state.barFill + "%";
+        s.barCategoryGap = "0%";
+        delete s.barMaxWidth;
+      } else {
+        s.barMaxWidth = state.barWidth;
+      }
+      s.itemStyle = Object.assign({}, s.itemStyle, { borderRadius: state.barRadius });
+    };
     series.forEach((s, i) => {
       if (hasCats && (s.type === "bar" || s.type === "pie")) {
         if (Array.isArray(s.data)) {
@@ -438,27 +581,68 @@
             });
           }
         }
-        if (s.type === "bar") {
-          s.barMaxWidth = state.barWidth;
-          s.itemStyle = Object.assign({}, s.itemStyle, { borderRadius: state.barRadius });
-        }
+        if (s.type === "bar") applyBarSizing(s);
       }
-      if (s.type === "bar" && hasCats) {
-        s.barMaxWidth = state.barWidth;
-        s.itemStyle = Object.assign({}, s.itemStyle, { borderRadius: state.barRadius });
-      }
+      if (s.type === "bar" && hasCats) applyBarSizing(s);
       if (s.type === "bar" || s.type === "pie") {
+        const isBar = s.type === "bar";
+        const isPie = s.type === "pie";
+        const labelSize = (isBar || isPie) ? state.barValueSize : state.fontSize;
         s.label = Object.assign({}, s.label, {
           show: state.showLabels,
-          fontSize: state.fontSize,
+          fontSize: labelSize,
           fontFamily: state.fontFamily,
-          fontWeight: weight,
+          fontWeight: isBar ? "bold" : weight,
         });
-        if (s.type === "bar" && state.showLabels && !s.label.formatter) {
-          s.label.formatter = (p) => fmt1(p.value);
+        if (isBar) {
+          s.label.color = state.labelColor;
+          s.label.lineHeight = Math.round(state.barValueSize * 1.4);
+          if (catAxis) {
+            s.label.position = state.labelPos === "inside"
+              ? "inside"
+              : (catAxis === "y" ? "right" : "top");
+          }
+        } else if (isPie) {
+          s.label.color = state.labelColor;
         }
-        if (s.type === "pie" && state.showLabels && !s.label.formatter) {
-          s.label.formatter = (p) => p.name + "\n" + fmt1(p.percent) + "%";
+        if (s.type === "bar" && state.showLabels) {
+          const vals = (s.data || []).map((d) =>
+            (d && typeof d === "object" && !Array.isArray(d)) ? Number(d.value) : Number(d)
+          );
+          const sum = vals.reduce((a, b) => a + (isFinite(b) ? b : 0), 0);
+          if (state.showPct && barFillApplicable) {
+            s.label.formatter = (p) =>
+              fmt1(p.value) + "\n(" + fmt1(sum ? (Number(p.value) / sum) * 100 : 0) + "%)";
+          } else if (!s.label.formatter) {
+            s.label.formatter = (p) => fmt1(p.value);
+          }
+        }
+        if (s.type === "pie") {
+          s.label.position = state.piePos;
+          s.label.formatter = (p) => {
+            const lines = [];
+            if (state.pieName) lines.push(p.name);
+            if (state.piePct) lines.push(fmt1(p.percent) + "%");
+            if (state.pieArea) lines.push(Math.round(p.value).toLocaleString("pt-BR") + " Mha");
+            return lines.join("\n");
+          };
+          if (s.labelLine) {
+            s.labelLine = Object.assign({}, s.labelLine, {
+              show: state.showLabels && state.piePos !== "inside",
+              length: state.pieLine,
+              length2: state.pieLine,
+            });
+          }
+          if (Array.isArray(s.data)) {
+            s.data.forEach((d) => {
+              if (d && typeof d === "object" && !Array.isArray(d)) {
+                const visible = d.label ? d.label.show !== false : true;
+                d.labelLine = Object.assign({}, d.labelLine, {
+                  show: state.showLabels && state.piePos !== "inside" && visible,
+                });
+              }
+            });
+          }
         }
       }
       if (s.markLine && s.markLine.label) {
@@ -538,6 +722,21 @@
     chart.setOption(buildOption(true), true);
     applyFitView();
     requestAnimationFrame(applyFitView);
+    syncUrl();
+  }
+
+  let urlTimer = 0;
+  function writeUrl() {
+    if (!baseHash) return;
+    const enc = encodeURIComponent(JSON.stringify(state));
+    const newHash = baseHash + "&s=" + enc;
+    if (location.hash === newHash) return;
+    try { history.replaceState(null, "", newHash); }
+    catch (e) { location.hash = newHash; }
+  }
+  function syncUrl() {
+    clearTimeout(urlTimer);
+    urlTimer = setTimeout(writeUrl, 350);
   }
 
   function applyFitView() {
@@ -746,8 +945,30 @@
     $("#fontSize").value = state.fontSize;
     $("#fontSizeVal").textContent = state.fontSize + " px";
     $("#bgColor").value = state.bgColor;
-    $("#showGrid").checked = state.showGrid;
+    $("#showGridH").checked = state.showGridH;
+    $("#showGridV").checked = state.showGridV;
     $("#showLabels").checked = state.showLabels;
+    $("#labelGroup").style.display = (hasBar || hasPie) ? "block" : "none";
+    $("#catDirField").style.display = catAxis ? "block" : "none";
+    $("#catDirLabel").textContent = catAxis === "y"
+      ? "Direção dos títulos (eixo Y)"
+      : "Direção dos títulos (eixo X)";
+    $("#labelPosField").style.display = catAxis ? "block" : "none";
+    $("#catDir").value = String(state.catDir);
+    $("#labelPos").value = state.labelPos;
+    $("#labelColor").value = state.labelColor || "#000000";
+    $("#barValueSizeField").style.display = (hasBar || hasPie) ? "block" : "none";
+    $("#barValueSize").value = state.barValueSize;
+    $("#barValueSizeVal").textContent = state.barValueSize + " px";
+    $("#showPctField").style.display = barFillApplicable ? "flex" : "none";
+    $("#showPct").checked = state.showPct;
+    $("#pieFields").style.display = hasPie ? "block" : "none";
+    $("#pieName").checked = state.pieName;
+    $("#piePct").checked = state.piePct;
+    $("#pieArea").checked = state.pieArea;
+    $("#piePos").value = state.piePos;
+    $("#pieLine").value = state.pieLine;
+    $("#pieLineVal").textContent = state.pieLine + " px";
     $("#titleBold").checked = state.titleBold;
     $("#textBold").checked = state.textBold;
     $("#showLegend").checked = state.showLegend;
@@ -764,9 +985,13 @@
     $("#lineWidthField").style.display = hasLine ? "block" : "none";
     $("#lineWidth").value = state.lineWidth;
     $("#lineWidthVal").textContent = state.lineWidth + " px";
-    $("#barWidthField").style.display = hasBar ? "block" : "none";
+    $("#barWidthField").style.display = (hasBar && !barFillApplicable) ? "block" : "none";
     $("#barWidth").value = state.barWidth;
     $("#barWidthVal").textContent = state.barWidth + " px";
+    $("#barFillField").style.display = barFillApplicable ? "block" : "none";
+    $("#barFillHint").style.display = barFillApplicable ? "block" : "none";
+    $("#barFill").value = state.barFill;
+    $("#barFillVal").textContent = state.barFill + "%";
     $("#barRadiusField").style.display = hasBar ? "block" : "none";
     $("#barRadius").value = state.barRadius;
     $("#barRadiusVal").textContent = state.barRadius + " px";
@@ -815,8 +1040,41 @@
     });
     $("#fontSize").addEventListener("input", (e) => { state.fontSize = Number(e.target.value); $("#fontSizeVal").textContent = state.fontSize + " px"; render(); });
     $("#bgColor").addEventListener("input", (e) => { state.bgColor = e.target.value; render(); });
-    $("#showGrid").addEventListener("change", (e) => { state.showGrid = e.target.checked; render(); });
+    $("#showGridH").addEventListener("change", (e) => { state.showGridH = e.target.checked; render(); });
+    $("#showGridV").addEventListener("change", (e) => { state.showGridV = e.target.checked; render(); });
     $("#showLabels").addEventListener("change", (e) => { state.showLabels = e.target.checked; render(); });
+    $("#catDir").addEventListener("change", (e) => {
+      state.catDir = Number(e.target.value) || 0;
+      render();
+    });
+    $("#labelPos").addEventListener("change", (e) => {
+      state.labelPos = e.target.value === "inside" ? "inside" : "top";
+      state.labelColor = state.labelPos === "inside" ? "#ffffff" : "#000000";
+      $("#labelColor").value = state.labelColor;
+      render();
+    });
+    $("#labelColor").addEventListener("input", (e) => {
+      state.labelColor = e.target.value;
+      render();
+    });
+    $("#barValueSize").addEventListener("input", (e) => {
+      state.barValueSize = Number(e.target.value);
+      $("#barValueSizeVal").textContent = state.barValueSize + " px";
+      render();
+    });
+    $("#showPct").addEventListener("change", (e) => {
+      state.showPct = e.target.checked;
+      render();
+    });
+    $("#pieName").addEventListener("change", (e) => { state.pieName = e.target.checked; render(); });
+    $("#piePct").addEventListener("change", (e) => { state.piePct = e.target.checked; render(); });
+    $("#pieArea").addEventListener("change", (e) => { state.pieArea = e.target.checked; render(); });
+    $("#piePos").addEventListener("change", (e) => { state.piePos = e.target.value === "inside" ? "inside" : "outside"; render(); });
+    $("#pieLine").addEventListener("input", (e) => {
+      state.pieLine = Number(e.target.value);
+      $("#pieLineVal").textContent = state.pieLine + " px";
+      render();
+    });
     $("#barRadius").addEventListener("input", (e) => { state.barRadius = Number(e.target.value); $("#barRadiusVal").textContent = state.barRadius + " px"; render(); });
     $("#barCenter").addEventListener("change", (e) => {
       state.barCenter = e.target.checked;
@@ -849,6 +1107,7 @@
     $("#fitView").addEventListener("change", (e) => { state.fitView = e.target.checked; render(); });
     $("#lineWidth").addEventListener("input", (e) => { state.lineWidth = Number(e.target.value); $("#lineWidthVal").textContent = state.lineWidth + " px"; render(); });
     $("#barWidth").addEventListener("input", (e) => { state.barWidth = Number(e.target.value); $("#barWidthVal").textContent = state.barWidth + " px"; render(); });
+    $("#barFill").addEventListener("input", (e) => { state.barFill = Number(e.target.value); $("#barFillVal").textContent = state.barFill + "%"; render(); });
     $("#palette").addEventListener("change", (e) => { state.palette = Number(e.target.value); render(); });
     $("#categoryColors").addEventListener("input", (e) => {
       const i = Number(e.target.dataset.i);
@@ -862,6 +1121,22 @@
       const i = Number(e.target.dataset.i);
       if (state.series[i]) { state.series[i].color = e.target.value; render(); }
     });
+    $("#copyLink").addEventListener("click", async () => {
+      clearTimeout(urlTimer);
+      writeUrl();
+      const btn = $("#copyLink");
+      const old = btn.textContent;
+      const done = () => {
+        btn.textContent = "Link copiado!";
+        setTimeout(() => { btn.textContent = old; }, 1500);
+      };
+      try {
+        await navigator.clipboard.writeText(location.href);
+        done();
+      } catch (e) {
+        window.prompt("Copie o link do gráfico:", location.href);
+      }
+    });
     $("#csv").addEventListener("click", exportCsv);
     $("#png").addEventListener("click", exportPng);
     $("#reset").addEventListener("click", () => {
@@ -870,17 +1145,31 @@
       state.xName = (xAxes[0] && xAxes[0].name) || "";
       state.yName = (yAxes[0] && yAxes[0].name) || "";
       state.y2Name = yAxes[1] ? (yAxes[1].name || "") : null;
-      state.fontFamily = DEFAULT_FONT;
-      state.fontSize = 10;
+      state.fontFamily = baseFontFamily;
+      state.fontSize = baseFontSize;
       state.titleBold = true;
-      state.textBold = false;
+      state.textBold = baseTextBold;
+      state.showGridH = !(yAxis0 && yAxis0.splitLine && yAxis0.splitLine.show === false);
+      state.showGridV = !!(xAxis0 && xAxis0.splitLine && xAxis0.splitLine.show !== false);
       state.showLegend = !!(base.legend && base.legend[0] && base.legend[0].show !== false);
-      state.widthAuto = true;
-      state.chartWidth = null;
-      state.chartHeight = Math.max(300, Math.min(2000, Math.round(payload.height || 480)));
+      state.widthAuto = defaultWidthAuto;
+      state.chartWidth = defaultChartWidth;
+      state.chartHeight = defaultChartHeight;
       state.lineWidth = firstLine && firstLine.lineStyle && isFinite(firstLine.lineStyle.width) ? Number(firstLine.lineStyle.width) : 2;
       state.barWidth = firstBar && isFinite(firstBar.barMaxWidth) ? Number(firstBar.barMaxWidth) : 20;
+      state.barFill = defaultBarFill;
       state.palette = defaultPalette;
+      state.catDir = (rot === 30 || rot === 90) ? rot : 0;
+      state.labelPos = firstBarLabel && firstBarLabel.position === "inside" ? "inside" : "top";
+      state.labelColor = toHex(firstMarkLabel && firstMarkLabel.color) ||
+        (state.labelPos === "inside" ? "#ffffff" : "#000000");
+      state.barValueSize = baseBarValueSize;
+      state.showPct = seriesBase.some((s) => s.showPct === true);
+      state.pieName = false;
+      state.piePct = true;
+      state.pieArea = true;
+      state.piePos = basePiePos === "inside" ? "inside" : "outside";
+      state.pieLine = basePieLine;
       state.series = seriesBase.map((s, i) => {
         let col = "";
         if (s.itemStyle && typeof s.itemStyle.color === "string") col = s.itemStyle.color;

@@ -8,6 +8,9 @@
 <link rel="icon" type="image/png" href="icones/icon-menor.png">
 <link rel="apple-touch-icon" href="icones/icon-menor.png">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="extra.css">
 <link rel="stylesheet" href="pixel.css">
@@ -924,24 +927,50 @@
               <button type="button" class="px-btn" id="usoClassesAll">Todas</button>
               <button type="button" class="px-btn" id="usoClassesNone">Nenhuma</button>
             </div>
+            <div class="hint">Agricultura agrupada; o detalhamento está em “Massa de COS na agricultura”.</div>
           </details>
-          <div class="chart-box" id="chartUso"></div>
+          <div class="chart-box" id="chartUso" data-export-width="660" data-export-height="1480" data-preview-height="620"></div>
+        </section>
+        <section class="card chart-card">
+          <div class="card-head">
+            <div><h2>Massa de COS por grandes classes</h2><p>Gt por grandes classes da Coleção 11 em <span data-chart-year>2025</span>.</p></div>
+            <div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-chart-export="uso_grandes" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-chart-export="uso_grandes" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button></div>
+          </div>
+          <div class="chart-box" id="chartGrandes" data-export-width="660" data-export-height="1480" data-preview-height="620"></div>
+        </section>
+        <section class="card chart-card">
+          <div class="card-head">
+            <div><h2>Massa de COS na agricultura</h2><p>Gt por classe agrícola (C11) em <span data-chart-year>2025</span>.</p></div>
+            <div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-chart-export="agricultura" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-chart-export="agricultura" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button></div>
+          </div>
+          <div class="chart-box" id="chartAgricultura" data-export-width="660" data-export-height="1480" data-preview-height="620"></div>
         </section>
         <section class="card chart-card">
           <div class="card-head"><div><h2>Área por classe de COS</h2><p>Percentual da área e Mha em <span data-chart-year>2025</span>.</p></div><div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-chart-export="classes" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-chart-export="classes" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button></div></div>
-          <div class="chart-box" id="chartClasses"></div>
+          <div class="chart-box" id="chartClasses" data-export-height="380"></div>
         </section>
-        <section class="card chart-card">
+        <section class="card chart-card span2">
           <div class="card-head"><div><h2>COS médio nos biomas</h2><p>t/ha em <span data-chart-year>2025</span>.</p></div><div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-chart-export="biomas_media" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-chart-export="biomas_media" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button></div></div>
-          <div class="chart-box" id="chartBiomasMedia"></div>
+          <div class="chart-box" id="chartBiomasMedia" data-export-width="1600" data-export-height="600"></div>
         </section>
-        <section class="card chart-card">
+        <section class="card chart-card span2">
           <div class="card-head"><div><h2>Massa de COS nos biomas</h2><p>Gt em <span data-chart-year>2025</span>.</p></div><div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-chart-export="biomas_massa" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-chart-export="biomas_massa" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button></div></div>
-          <div class="chart-box" id="chartBiomasMassa"></div>
+          <div class="chart-box" id="chartBiomasMassa" data-export-height="620" data-preview-height="480"></div>
+        </section>
+        <section class="card chart-card span2">
+          <div class="card-head">
+            <div><h2>Pontos de treinamento</h2><p>Distribuição espacial dos 36.683 pontos de treinamento no Brasil.</p></div>
+            <div class="tr-export" role="group" aria-label="Baixar figura"><button type="button" class="tr-export-btn" id="trainingMapPng" title="Baixar esta figura como PNG">PNG</button></div>
+          </div>
+          <div class="training-map-controls">
+            <label><input type="checkbox" id="trainMapBiomes" checked> Limites dos biomas</label>
+            <label><input type="checkbox" id="trainMapStates"> Limites estaduais</label>
+          </div>
+          <div class="training-map-box" id="trainingMapFigure"><div class="tr-empty">Carregando pontos…</div></div>
         </section>
         <section class="card chart-card span2">
           <div class="card-head"><div><h2>Amostras de COS por bioma</h2><p>Número de amostras de treinamento e participação (%) em <span id="samplesYearLabel">2025</span>.</p></div><select id="chartAmostrasMode" class="px-select-inline"><option value="ano">Ano selecionado</option><option value="todos" selected>Todos os anos</option></select><div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-chart-export="amostras" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-chart-export="amostras" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button></div></div>
-          <div class="chart-box" id="chartAmostras"></div>
+          <div class="chart-box" id="chartAmostras" data-export-width="1800" data-export-height="760" data-preview-height="600"></div>
         </section>
       </div>
       <div class="charts-note" id="chartsNote"></div>
@@ -999,6 +1028,10 @@
     return loadScript("training_data.js");
   }).then(function () {
     return loadScript("training.js");
+  }).then(function () {
+    return loadScript("pontos_geo.js");
+  }).then(function () {
+    return loadScript("training_map.js");
   }).then(function () {
     return loadScript("chart_edit_hook.js");
   }).then(function () {

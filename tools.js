@@ -125,6 +125,7 @@
     gifName: "",
     toolView: "gen",
     charts: [],
+    scales: [],
     chartUso: null,
     chartsReady: false,
     chartsYear: 2025,
@@ -1243,6 +1244,63 @@
     return Number(v).toLocaleString("pt-BR");
   }
 
+  function brasilGraphic(brazilValue, totalValue, fontSize, fontFamily) {
+    const style = {
+      text: "Brasil: " + brazilValue + "\nTotal: " + totalValue,
+      fill: "#333333",
+      fontSize: fontSize || 12,
+      fontWeight: 700,
+    };
+    if (fontFamily) style.fontFamily = fontFamily;
+    style.textAlign = "right";
+    return [{
+      type: "text",
+      right: 10,
+      top: 4,
+      style: style,
+    }];
+  }
+
+  function brasilMassaTotal(D, year) {
+    const MC = D.massa_classes;
+    const y = MC && MC.anos ? (MC.anos[String(year)] || MC.anos["2025"]) : null;
+    if (!y) return 0;
+    return y.total != null
+      ? Number(y.total)
+      : (y.values || []).reduce((a, b) => a + b, 0);
+  }
+
+  const MONTSERRAT_FONT = "Montserrat, 'Segoe UI', Arial, sans-serif";
+  const USO_AGRI_CODES = [39, 20, 40, 62, 41, 46, 47, 35, 48];
+  const USO_AGRI_KEY = "agri";
+
+  function usoEntries(D) {
+    const MC = D.massa_classes;
+    if (!MC) return [];
+    const agri = new Set(USO_AGRI_CODES);
+    const out = [];
+    MC.codes.forEach((code, i) => {
+      if (agri.has(code)) return;
+      out.push({ code: String(code), name: MC.labels[i], color: MC.colors[i], agri: false });
+    });
+    out.push({ code: USO_AGRI_KEY, name: "Agricultura", color: "#E974ED", agri: true });
+    return out;
+  }
+
+  function usoEntryValue(D, entry, year) {
+    const MC = D.massa_classes;
+    const y = MC && MC.anos ? (MC.anos[String(year)] || MC.anos["2025"]) : null;
+    if (!y) return 0;
+    if (entry.agri) {
+      return USO_AGRI_CODES.reduce((sum, code) => {
+        const i = MC.codes.indexOf(code);
+        return sum + (i >= 0 ? Number(y.values[i]) || 0 : 0);
+      }, 0);
+    }
+    const i = MC.codes.indexOf(Number(entry.code));
+    return i >= 0 ? Number(y.values[i]) || 0 : 0;
+  }
+
   function usoOption(D, year) {
     const MC = D.massa_classes;
     const y = MC && MC.anos ? (MC.anos[String(year)] || MC.anos["2025"]) : null;
@@ -1256,44 +1314,56 @@
       };
     }
     const sel = state.usoSelected || {};
-    const items = MC.labels.map((name, i) => ({
-      name: name, code: MC.codes[i], color: MC.colors[i], value: Number(y.values[i]) || 0,
-    })).filter((it) => sel[it.code]).sort((a, b) => b.value - a.value);
-    const total = items.reduce((a, it) => a + it.value, 0);
-    const max = total > 0 ? Math.ceil((total * 1.15) / 5) * 5 : 10;
-    const series = items.map((it) => ({
+    const all = usoEntries(D).map((e) => ({
+      name: e.name, code: e.code, color: e.color, value: usoEntryValue(D, e, year),
+    }));
+    const items = all.filter((it) => sel[it.code]).sort((a, b) => b.value - a.value);
+    const brasilTotal = all.reduce((a, it) => a + it.value, 0);
+    const selectedTotal = items.reduce((a, it) => a + it.value, 0);
+    const outros = Math.max(0, brasilTotal - selectedTotal);
+    const chartItems = outros > 0.0005
+      ? items.concat([{ name: "Outros", code: "outros", color: "#ffa07a", value: outros, outros: true }])
+      : items;
+    const total = brasilTotal;
+    const max = total > 0 ? Math.ceil(total / 5) * 5 + 5 : 10;
+    const series = chartItems.map((it) => ({
       name: it.name,
       type: "bar",
       stack: "total",
-      barWidth: "58%",
+      barMaxWidth: 400,
       data: [it.value],
       itemStyle: { color: it.color },
       emphasis: { focus: "series" },
       label: {
-        show: true, position: "inside", color: "#ffffff", fontWeight: 700, fontSize: 10.5,
+        show: true, position: "inside", color: it.outros ? "#333333" : "#ffffff",
+        fontWeight: 700, fontSize: 24, fontFamily: MONTSERRAT_FONT, lineHeight: 34,
         formatter: (p) => (p.value >= 0.4 ? fmt1(p.value) : ""),
       },
     }));
     return {
+      textStyle: { fontFamily: MONTSERRAT_FONT },
       tooltip: { trigger: "item", formatter: (p) => p.seriesName + ": " + fmt1(p.value) + " Gt" },
       legend: {
-        show: items.length > 0, type: "scroll", bottom: 0, left: 8, right: 8,
+        show: chartItems.length > 0, type: "scroll", bottom: 0, left: 8, right: 8,
         itemWidth: 10, itemHeight: 10, itemGap: 8, selectedMode: false,
-        textStyle: { fontSize: 9.5, color: "#555555" },
+        textStyle: { fontSize: 23, color: "#555555", fontFamily: MONTSERRAT_FONT },
         pageIconColor: "#8c3b1e", pageIconInactiveColor: "#bbbbbb",
-        pageTextStyle: { fontSize: 9.5, color: "#666666" },
+        pageTextStyle: { fontSize: 23, color: "#666666", fontFamily: MONTSERRAT_FONT },
       },
-      grid: { left: 52, right: 92, top: 20, bottom: items.length ? 84 : 40 },
-      xAxis: { type: "category", data: [year], axisTick: { show: false } },
-      yAxis: { type: "value", name: "Gt", max: max, splitLine: { lineStyle: { color: "#eeeeee" } } },
+      grid: { left: 52, right: 92, top: 64, bottom: chartItems.length ? 84 : 40, containLabel: true },
+      xAxis: {
+        type: "category", data: [year], axisTick: { show: false },
+        axisLabel: { fontSize: 23, fontFamily: MONTSERRAT_FONT, rotate: 0 },
+        splitLine: { show: false },
+      },
+      yAxis: {
+        type: "value", name: "Gt", max: max,
+        nameTextStyle: { fontSize: 23, fontFamily: MONTSERRAT_FONT },
+        axisLabel: { fontSize: 23, fontFamily: MONTSERRAT_FONT },
+        splitLine: { show: true, lineStyle: { color: "#eeeeee" } },
+      },
       series: series,
-      graphic: [{
-        type: "text", right: 10, top: 6,
-        style: {
-          text: items.length ? "Total: " + fmt1(total) + " Gt" : "Selecione classes",
-          fill: "#555555", font: "600 12px system-ui",
-        },
-      }],
+      graphic: brasilGraphic(fmt1(brasilTotal) + " Gt", fmt1(total) + " Gt", 23),
     };
   }
 
@@ -1304,22 +1374,19 @@
   }
 
   function initUsoSelection(D) {
-    const r = usoValueForYear(D, state.chartsYear);
     state.usoSelected = {};
-    if (!r.MC || !r.y) return;
-    r.MC.codes.forEach((code, i) => {
-      state.usoSelected[code] = (Number(r.y.values[i]) || 0) >= 1;
+    usoEntries(D).forEach((e) => {
+      state.usoSelected[e.code] = usoEntryValue(D, e, state.chartsYear) >= 1;
     });
   }
 
   function updateUsoCount(D) {
-    const MC = D.massa_classes;
-    const total = MC ? MC.codes.length : 0;
-    const count = MC ? MC.codes.filter((c) => state.usoSelected && state.usoSelected[c]).length : 0;
+    const entries = usoEntries(D);
+    const count = entries.filter((e) => state.usoSelected && state.usoSelected[e.code]).length;
     const c = document.getElementById("usoClassesCount");
     const t = document.getElementById("usoClassesTotal");
     if (c) c.textContent = String(count);
-    if (t) t.textContent = String(total);
+    if (t) t.textContent = String(entries.length);
   }
 
   function buildUsoClassesPicker(D) {
@@ -1327,10 +1394,9 @@
     const MC = D.massa_classes;
     if (!box || !MC) return;
     if (!state.usoSelected) initUsoSelection(D);
-    const r = usoValueForYear(D, state.chartsYear);
-    const items = MC.labels.map((name, i) => ({
-      name: name, code: MC.codes[i], color: MC.colors[i],
-      value: r.y ? (Number(r.y.values[i]) || 0) : 0,
+    const items = usoEntries(D).map((e) => ({
+      name: e.name, code: e.code, color: e.color,
+      value: usoEntryValue(D, e, state.chartsYear),
     })).sort((a, b) => b.value - a.value);
     box.innerHTML = "";
     items.forEach((it) => {
@@ -1362,6 +1428,116 @@
     if (state.chartMap && state.chartMap.uso) {
       state.chartMap.uso.setOption(usoOption(D, state.chartsYear), true);
     }
+  }
+
+  function grandesOption(D, year) {
+    const G = D.massa_grandes;
+    const y = G && G.anos ? (G.anos[String(year)] || G.anos["2025"]) : null;
+    if (!G || !y) {
+      return {
+        tooltip: { show: false },
+        xAxis: { type: "category", data: [year], axisTick: { show: false } },
+        yAxis: { type: "value", max: 10 },
+        series: [],
+        graphic: [{ type: "text", left: "center", top: "middle", style: { text: "Dados indisponíveis", fill: "#777777", fontSize: 13 } }],
+      };
+    }
+    const total = y.total;
+    const max = Math.ceil((total * 1.15) / 5) * 5;
+    const series = G.labels.map((name, i) => ({
+      name: name,
+      type: "bar",
+      stack: "total",
+      barMaxWidth: 400,
+      data: [y.values[i]],
+      itemStyle: { color: G.colors[i] },
+      emphasis: { focus: "series" },
+      label: {
+        show: true, position: "inside", color: "#ffffff", fontWeight: 700, fontSize: 24,
+        fontFamily: MONTSERRAT_FONT, lineHeight: 34,
+        formatter: (p) => (p.value >= 0.1 ? fmt1(p.value) : ""),
+      },
+    }));
+    return {
+      textStyle: { fontFamily: MONTSERRAT_FONT },
+      tooltip: { trigger: "item", formatter: (p) => p.seriesName + ": " + fmt1(p.value) + " Gt" },
+      legend: {
+        type: "scroll", bottom: 0, left: 8, right: 8,
+        itemWidth: 10, itemHeight: 10, itemGap: 8,
+        textStyle: { fontSize: 23, color: "#555555", fontFamily: MONTSERRAT_FONT },
+        pageIconColor: "#8c3b1e", pageIconInactiveColor: "#bbbbbb",
+        pageTextStyle: { fontSize: 23, color: "#666666", fontFamily: MONTSERRAT_FONT },
+      },
+      grid: { left: 52, right: 92, top: 64, bottom: 84, containLabel: true },
+      xAxis: {
+        type: "category", data: [year], axisTick: { show: false },
+        axisLabel: { fontSize: 23, fontFamily: MONTSERRAT_FONT, rotate: 0 },
+        splitLine: { show: false },
+      },
+      yAxis: {
+        type: "value", name: "Gt", max: max,
+        nameTextStyle: { fontSize: 23, fontFamily: MONTSERRAT_FONT },
+        axisLabel: { fontSize: 23, fontFamily: MONTSERRAT_FONT },
+        splitLine: { show: true, lineStyle: { color: "#eeeeee" } },
+      },
+      series: series,
+    };
+  }
+
+  function agriculturaOption(D, year) {
+    const A = D.massa_agricultura;
+    const y = A && A.anos ? (A.anos[String(year)] || A.anos["2025"]) : null;
+    if (!A || !y) {
+      return {
+        tooltip: { show: false },
+        xAxis: { type: "category", data: [year], axisTick: { show: false } },
+        yAxis: { type: "value", max: 10 },
+        series: [],
+        graphic: [{ type: "text", left: "center", top: "middle", style: { text: "Dados indisponíveis", fill: "#777777", fontSize: 13 } }],
+      };
+    }
+    const total = y.total;
+    const brasilTotal = brasilMassaTotal(D, year);
+    const max = Math.ceil((total * 1.15) / 5) * 5;
+    const series = A.labels.map((name, i) => ({
+      name: name,
+      type: "bar",
+      stack: "total",
+      barMaxWidth: 400,
+      data: [y.values[i]],
+      itemStyle: { color: A.colors[i] },
+      emphasis: { focus: "series" },
+      label: {
+        show: true, position: "inside", color: "#ffffff", fontWeight: 700, fontSize: 24,
+        fontFamily: MONTSERRAT_FONT, lineHeight: 34,
+        formatter: (p) => (p.value >= 0.1 ? fmt1(p.value) : ""),
+      },
+    }));
+    return {
+      textStyle: { fontFamily: MONTSERRAT_FONT },
+      tooltip: { trigger: "item", formatter: (p) => p.seriesName + ": " + fmt1(p.value) + " Gt" },
+      legend: {
+        type: "scroll", bottom: 0, left: 8, right: 8,
+        itemWidth: 10, itemHeight: 10, itemGap: 8,
+        textStyle: { fontSize: 23, color: "#555555", fontFamily: MONTSERRAT_FONT },
+        pageIconColor: "#8c3b1e", pageIconInactiveColor: "#bbbbbb",
+        pageTextStyle: { fontSize: 23, color: "#666666", fontFamily: MONTSERRAT_FONT },
+      },
+      grid: { left: 52, right: 92, top: 64, bottom: 84, containLabel: true },
+      xAxis: {
+        type: "category", data: [year], axisTick: { show: false },
+        axisLabel: { fontSize: 23, fontFamily: MONTSERRAT_FONT, rotate: 0 },
+        splitLine: { show: false },
+      },
+      yAxis: {
+        type: "value", name: "Gt", max: max,
+        nameTextStyle: { fontSize: 23, fontFamily: MONTSERRAT_FONT },
+        axisLabel: { fontSize: 23, fontFamily: MONTSERRAT_FONT },
+        splitLine: { show: true, lineStyle: { color: "#eeeeee" } },
+      },
+      series: series,
+      graphic: brasilGraphic(fmt1(brasilTotal) + " Gt", fmt1(total) + " Gt", 23),
+    };
   }
 
   function classesOption(D, year) {
@@ -1396,7 +1572,7 @@
       }],
       series: [{
         type: "pie",
-        radius: ["42%", "68%"],
+        radius: ["38%", "62%"],
         center: ["50%", "50%"],
         avoidLabelOverlap: true,
         itemStyle: { borderColor: "#ffffff", borderWidth: 1 },
@@ -1416,22 +1592,31 @@
     const labels = D.biomas.labels;
     const max = Math.ceil((Math.max.apply(null, B.medias) * 1.2) / 10) * 10;
     return {
+      textStyle: { fontFamily: MONTSERRAT_FONT },
       tooltip: { trigger: "axis", formatter: (p) => p[0].name + ": " + fmt1(p[0].value) + " t/ha" },
-      grid: { left: 54, right: 116, top: 34, bottom: 58 },
+      grid: { left: 54, right: 116, top: 58, bottom: 64, containLabel: true },
       xAxis: {
         type: "category",
         data: labels.map((l, i) => "(" + (i + 1) + ") " + l),
-        axisLabel: { interval: 0, fontSize: 9.5, rotate: 18 },
+        axisLabel: { interval: 0, fontSize: 27, fontWeight: "bold", fontFamily: MONTSERRAT_FONT, rotate: 0 },
         axisTick: { show: false },
+        splitLine: { show: false },
       },
-      yAxis: { type: "value", name: "t/ha", max: max, splitLine: { lineStyle: { color: "#eeeeee" } } },
+      yAxis: {
+        type: "value", name: "t/ha", max: max,
+        nameTextStyle: { fontSize: 27, fontWeight: "bold", fontFamily: MONTSERRAT_FONT },
+        splitLine: { show: true, lineStyle: { color: "#eeeeee" } },
+        axisLabel: { fontSize: 27, fontWeight: "bold", fontFamily: MONTSERRAT_FONT },
+      },
       series: [{
         type: "bar",
-        barWidth: "54%",
+        barWidth: "86%",
+        barCategoryGap: "0%",
         data: B.medias,
-        itemStyle: { color: "#e07b39" },
+        itemStyle: { color: "#e07b39", borderRadius: 0 },
         label: {
-          show: true, position: "top", fontWeight: 700, fontSize: 10.5, color: "#333333",
+          show: true, position: "inside", fontWeight: 700, fontSize: 25,
+          fontFamily: MONTSERRAT_FONT, color: "#ffffff", lineHeight: 35,
           formatter: (p) => fmt1(p.value),
         },
         markLine: {
@@ -1439,7 +1624,8 @@
           lineStyle: { type: "dashed", color: "#7f7f7f", width: 1.4 },
           label: {
             formatter: "Brasil: " + fmt1(B.media_brasil) + " t/ha",
-            position: "insideEndTop", color: "#555555", fontSize: 10,
+            position: "insideEndTop", color: "#555555", fontSize: 26,
+            fontFamily: MONTSERRAT_FONT,
           },
           data: [{ yAxis: B.media_brasil }],
         },
@@ -1453,23 +1639,32 @@
     const labels = D.biomas.labels;
     const max = Math.ceil((Math.max.apply(null, B.massas_gt) * 1.25) / 5) * 5;
     return {
+      textStyle: { fontFamily: MONTSERRAT_FONT },
       tooltip: { trigger: "axis", formatter: (p) => p[0].name + ": " + fmt1(p[0].value) + " Gt" },
-      grid: { left: 132, right: 56, top: 20, bottom: 40 },
-      xAxis: { type: "value", name: "Gt", max: max, splitLine: { lineStyle: { color: "#eeeeee" } } },
+      grid: { left: 132, right: 56, top: 50, bottom: 54, containLabel: true },
+      xAxis: {
+        type: "value", name: "Gt", max: max,
+        nameTextStyle: { fontSize: 20, fontWeight: "bold", fontFamily: MONTSERRAT_FONT },
+        splitLine: { show: true, lineStyle: { color: "#eeeeee" } },
+        axisLabel: { fontSize: 20, fontWeight: "bold", fontFamily: MONTSERRAT_FONT },
+      },
       yAxis: {
         type: "category",
         inverse: true,
         data: labels.map((l, i) => "(" + (i + 1) + ") " + l),
-        axisLabel: { fontSize: 10 },
+        axisLabel: { fontSize: 20, fontWeight: "bold", fontFamily: MONTSERRAT_FONT, interval: 0 },
         axisTick: { show: false },
+        splitLine: { show: false },
       },
       series: [{
         type: "bar",
-        barWidth: "56%",
+        barWidth: "80%",
+        barCategoryGap: "0%",
         data: B.massas_gt,
-        itemStyle: { color: "#b03a2e" },
+        itemStyle: { color: "#b03a2e", borderRadius: 0 },
         label: {
-          show: true, position: "right", fontWeight: 700, fontSize: 10.5, color: "#333333",
+          show: true, position: "right", fontWeight: 700, fontSize: 25,
+          fontFamily: MONTSERRAT_FONT, color: "#333333", lineHeight: 35,
           formatter: (p) => fmt1(p.value),
         },
       }],
@@ -1497,31 +1692,35 @@
     }
     const max = Math.ceil((Math.max.apply(null, counts) * 1.18) / 2000) * 2000;
     return {
+      textStyle: { fontFamily: MONTSERRAT_FONT },
       tooltip: {
         trigger: "axis",
         formatter: (p) => p[0].name + ": " + fmtInt(p[0].value) + " amostras (" + fmt1(pct[p[0].dataIndex]) + "%)",
       },
-      grid: { left: 60, right: 24, top: 40, bottom: 58 },
+      grid: { left: 60, right: 24, top: 86, bottom: 54, containLabel: true },
       xAxis: {
         type: "category",
         data: labels.map((l, i) => "(" + (i + 1) + ") " + l),
-        axisLabel: { interval: 0, fontSize: 9.5, rotate: 18 },
+        axisLabel: { interval: 0, fontSize: 25, fontWeight: "bold", fontFamily: MONTSERRAT_FONT, rotate: 0 },
         axisTick: { show: false },
+        splitLine: { show: false },
       },
       yAxis: {
         type: "value",
         max: max,
-        splitLine: { lineStyle: { color: "#eeeeee" } },
-        axisLabel: { formatter: (v) => fmtInt(v) },
+        splitLine: { show: true, lineStyle: { color: "#eeeeee" } },
+        axisLabel: { fontSize: 25, fontWeight: "bold", fontFamily: MONTSERRAT_FONT, formatter: (v) => fmtInt(v) },
       },
       series: [{
         type: "bar",
-        barWidth: "54%",
+        showPct: true,
+        barWidth: "89%",
+        barCategoryGap: "0%",
         data: counts,
-        itemStyle: { color: "#9e1b1b" },
+        itemStyle: { color: "#9e1b1b", borderRadius: 6 },
         label: {
-          show: true, position: "top", fontWeight: 700, fontSize: 9.5,
-          color: "#444444", lineHeight: 12,
+          show: true, position: "inside", fontWeight: 700, fontSize: 28,
+          fontFamily: MONTSERRAT_FONT, color: "#ffffff", lineHeight: 39,
           formatter: (p) => fmtInt(p.value) + "\n(" + fmt1(pct[p.dataIndex]) + "%)",
         },
       }],
@@ -1530,6 +1729,8 @@
 
   const CHART_IDS = {
     uso: "chartUso",
+    uso_grandes: "chartGrandes",
+    agricultura: "chartAgricultura",
     classes: "chartClasses",
     biomas_media: "chartBiomasMedia",
     biomas_massa: "chartBiomasMassa",
@@ -1549,26 +1750,48 @@
     const currentYear = String(state.chartsYear || 2025);
     if (key === "uso") {
       const year = currentYear;
-      const MC = D.massa_classes;
-      const y = MC && MC.anos ? (MC.anos[year] || MC.anos["2025"]) : null;
-      if (MC && y && state.usoSelected) {
-        const items = MC.labels.map((name, i) => ({
-          name: name, code: MC.codes[i], value: Number(y.values[i]) || 0,
-        })).filter((it) => state.usoSelected[it.code]).sort((a, b) => b.value - a.value);
+      const all = usoEntries(D).map((e) => ({
+        name: e.name, code: e.code, value: usoEntryValue(D, e, year),
+      }));
+      const entries = all.filter((e) => state.usoSelected && state.usoSelected[e.code])
+        .sort((a, b) => b.value - a.value);
+      const brasilTotal = all.reduce((a, e) => a + e.value, 0);
+      const selectedTotal = entries.reduce((a, e) => a + e.value, 0);
+      const outros = Math.max(0, brasilTotal - selectedTotal);
+      const rows = entries.map((e) => [year, e.name, csvNum(e.value)]);
+      if (outros > 0.0005) rows.push([year, "Outros", csvNum(outros)]);
+      return {
+        name: "graficos-massa-uso-" + year,
+        rows: [["ano", "classe", "Gt"]].concat(rows),
+      };
+    }
+    if (key === "uso_grandes") {
+      const year = currentYear;
+      const G = D.massa_grandes;
+      const y = G && G.anos ? (G.anos[year] || G.anos["2025"]) : null;
+      if (G && y) {
         return {
-          name: "graficos-massa-uso-" + year,
-          rows: [["ano", "classe", "Gt"]].concat(
-            items.map((it) => [year, it.name, csvNum(it.value)])
+          name: "graficos-massa-grandes-classes-" + year,
+          rows: [["ano", "grande_classe", "Gt"]].concat(
+            G.labels.map((l, i) => [year, l, csvNum(y.values[i])])
           ),
         };
       }
-      const g = D.massa_uso.anos[year] || D.massa_uso.anos["2025"];
-      return {
-        name: "graficos-massa-uso-" + year,
-        rows: [["ano", "classe", "Gt"]].concat(
-          D.massa_uso.labels.map((l, i) => [year, l, csvNum(g.values[i])])
-        ),
-      };
+      return { name: "graficos-massa-grandes-classes-" + year, rows: [["ano", "grande_classe", "Gt"]] };
+    }
+    if (key === "agricultura") {
+      const year = currentYear;
+      const A = D.massa_agricultura;
+      const y = A && A.anos ? (A.anos[year] || A.anos["2025"]) : null;
+      if (A && y) {
+        return {
+          name: "graficos-massa-agricultura-" + year,
+          rows: [["ano", "classe_agricola", "Gt"]].concat(
+            A.labels.map((l, i) => [year, l, csvNum(y.values[i])])
+          ),
+        };
+      }
+      return { name: "graficos-massa-agricultura-" + year, rows: [["ano", "classe_agricola", "Gt"]] };
     }
     if (key === "classes") {
       const per = D.cos_classes.por_ano;
@@ -1619,7 +1842,28 @@
       const el = id && document.getElementById(id);
       const ch = el && window.echarts ? window.echarts.getInstanceByDom(el) : null;
       if (!ch) return;
-      const url = ch.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: "#ffffff" });
+      let url = null;
+      const ew = el ? Number(el.dataset.exportWidth) || 0 : 0;
+      const eh = el ? Number(el.dataset.exportHeight) || 0 : 0;
+      if (ew || eh) {
+        const w = ew || Math.round(el.clientWidth || ch.getWidth());
+        const h = eh || Math.round(el.clientHeight || ch.getHeight());
+        const tmp = document.createElement("div");
+        tmp.style.cssText = "position:absolute;left:-100000px;top:0;width:" + w + "px;height:" + h + "px;";
+        document.body.appendChild(tmp);
+        try {
+          const opt = ch.getOption();
+          opt.animation = false;
+          const tch = window.echarts.init(tmp, null, { renderer: "canvas" });
+          tch.setOption(opt, true);
+          url = tch.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: "#ffffff" });
+          tch.dispose();
+        } catch (e) {
+          url = null;
+        }
+        tmp.remove();
+      }
+      if (!url) url = ch.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: "#ffffff" });
       const a = document.createElement("a");
       a.href = url;
       a.download = "graficos-" + key + ".png";
@@ -1637,6 +1881,8 @@
     state.chartsYear = Number(year);
     const m = state.chartMap || {};
     if (m.uso) m.uso.setOption(usoOption(D, year), true);
+    if (m.grandes) m.grandes.setOption(grandesOption(D, year), true);
+    if (m.agricultura) m.agricultura.setOption(agriculturaOption(D, year), true);
     if (m.classes) m.classes.setOption(classesOption(D, year), true);
     if (m.biomasMedia) m.biomasMedia.setOption(biomasMediaOption(D, year), true);
     if (m.biomasMassa) m.biomasMassa.setOption(biomasMassaOption(D, year), true);
@@ -1653,15 +1899,56 @@
     el.textContent = (mode && mode.value === "todos") ? "todos os anos" : String(state.chartsYear);
   }
 
-  function updateSamplesMode(D) {
-    const mode = document.getElementById("chartAmostrasMode");
-    state.samplesAllYears = !!(mode && mode.value === "todos");
+  function refreshAmostrasChart(D) {
     if (state.chartMap && state.chartMap.amostras) {
       state.chartMap.amostras.setOption(
         amostrasOption(D, state.chartsYear, state.samplesAllYears), true
       );
     }
+  }
+
+  function updateSamplesMode(D) {
+    const mode = document.getElementById("chartAmostrasMode");
+    state.samplesAllYears = !!(mode && mode.value === "todos");
+    refreshAmostrasChart(D);
     updateSamplesLabel();
+  }
+
+  function setupScale(el) {
+    const previewH = Number(el.dataset.previewHeight) || 0;
+    const exportH = Number(el.dataset.exportHeight) || 0;
+    const exportW = Number(el.dataset.exportWidth) || 0;
+    if (!exportH || (!previewH && !exportW)) return null;
+    const wrap = document.createElement("div");
+    wrap.className = "chart-scale-wrap";
+    el.parentNode.insertBefore(wrap, el);
+    wrap.appendChild(el);
+    el.style.height = exportH + "px";
+    el.style.transformOrigin = "top left";
+    wrap.style.height = previewH + "px";
+    const fit = () => {
+      const avail = Math.max(200, Math.round(wrap.clientWidth || el.clientWidth || 600));
+      if (exportW) {
+        const hCap = previewH ? previewH / exportH : 1;
+        const s = Math.min(1, avail / exportW, hCap);
+        const shownW = exportW * s;
+        el.style.width = exportW + "px";
+        el.style.height = exportH + "px";
+        el.style.transform = "scale(" + s + ")";
+        el.style.marginLeft = Math.max(0, Math.round((avail - shownW) / 2)) + "px";
+        wrap.style.height = Math.round(exportH * s) + "px";
+        return;
+      }
+      el.style.marginLeft = "0px";
+      const s = Math.min(1, previewH / exportH);
+      const designW = Math.max(200, Math.round(avail / s));
+      el.style.width = designW + "px";
+      el.style.height = exportH + "px";
+      el.style.transform = "scale(" + s + ")";
+      wrap.style.height = previewH + "px";
+    };
+    fit();
+    return fit;
   }
 
   function initCharts() {
@@ -1672,6 +1959,8 @@
     const mk = (id, option) => {
       const el = document.getElementById(id);
       if (!el) return null;
+      const fit = setupScale(el);
+      if (fit) state.scales.push(fit);
       const ch = window.echarts.init(el);
       ch.setOption(option);
       state.charts.push(ch);
@@ -1691,6 +1980,8 @@
     buildUsoClassesPicker(D);
     state.chartMap = {
       uso: mk("chartUso", usoOption(D, state.chartsYear)),
+      grandes: mk("chartGrandes", grandesOption(D, state.chartsYear)),
+      agricultura: mk("chartAgricultura", agriculturaOption(D, state.chartsYear)),
       classes: mk("chartClasses", classesOption(D, state.chartsYear)),
       biomasMedia: mk("chartBiomasMedia", biomasMediaOption(D, state.chartsYear)),
       biomasMassa: mk("chartBiomasMassa", biomasMassaOption(D, state.chartsYear)),
@@ -1705,12 +1996,9 @@
     const ge1Btn = document.getElementById("usoClassesGe1");
     if (ge1Btn) {
       ge1Btn.addEventListener("click", () => {
-        const r = usoValueForYear(D, state.chartsYear);
-        if (r.MC && r.y) {
-          r.MC.codes.forEach((code, i) => {
-            state.usoSelected[code] = (Number(r.y.values[i]) || 0) >= 1;
-          });
-        }
+        usoEntries(D).forEach((e) => {
+          state.usoSelected[e.code] = usoEntryValue(D, e, state.chartsYear) >= 1;
+        });
         buildUsoClassesPicker(D);
         refreshUsoChart(D);
       });
@@ -1718,8 +2006,7 @@
     const allBtn = document.getElementById("usoClassesAll");
     if (allBtn) {
       allBtn.addEventListener("click", () => {
-        const MC = D.massa_classes;
-        if (MC) MC.codes.forEach((code) => { state.usoSelected[code] = true; });
+        usoEntries(D).forEach((e) => { state.usoSelected[e.code] = true; });
         buildUsoClassesPicker(D);
         refreshUsoChart(D);
       });
@@ -1727,8 +2014,7 @@
     const noneBtn = document.getElementById("usoClassesNone");
     if (noneBtn) {
       noneBtn.addEventListener("click", () => {
-        const MC = D.massa_classes;
-        if (MC) MC.codes.forEach((code) => { state.usoSelected[code] = false; });
+        usoEntries(D).forEach((e) => { state.usoSelected[e.code] = false; });
         buildUsoClassesPicker(D);
         refreshUsoChart(D);
       });
@@ -1746,7 +2032,12 @@
         fmt1(D.cos_classes.total_mha) + " Mha. Amostras de treinamento: " +
         fmtInt(nAmostras) + " pontos. Série 1985–2025; escolha o ano acima.";
     }
-    window.addEventListener("resize", () => state.charts.forEach((c) => c.resize()));
+    if (window.TRAINING_MAP) window.TRAINING_MAP.render();
+    window.addEventListener("resize", () => {
+      state.scales.forEach((fit) => fit());
+      state.charts.forEach((c) => c.resize());
+      if (window.TRAINING_MAP) window.TRAINING_MAP.render();
+    });
   }
 
   function switchToolView(view) {
@@ -1764,7 +2055,11 @@
     });
     if (state.toolView === "charts") {
       initCharts();
-      requestAnimationFrame(() => state.charts.forEach((c) => c.resize()));
+      requestAnimationFrame(() => {
+        state.scales.forEach((fit) => fit());
+        state.charts.forEach((c) => c.resize());
+        if (window.TRAINING_MAP) window.TRAINING_MAP.render();
+      });
     } else if (state.map) {
       requestAnimationFrame(() => state.map.invalidateSize());
     }
@@ -1971,7 +2266,9 @@
     },
     resize() {
       if (state.map) state.map.invalidateSize();
+      state.scales.forEach((fit) => fit());
       state.charts.forEach((c) => c.resize());
+      if (window.TRAINING_MAP) window.TRAINING_MAP.render();
     },
   };
 

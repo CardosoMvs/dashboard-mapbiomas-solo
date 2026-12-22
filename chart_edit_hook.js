@@ -54,6 +54,8 @@
     const title = (card && card.querySelector("h2") ? card.querySelector("h2").textContent : "") ||
       ("Gráfico " + (el.id || ""));
     const sub = (card && card.querySelector(".card-head p") ? card.querySelector(".card-head p").textContent : "") || "";
+    const exportWidth = Number(el.dataset.exportWidth) || 0;
+    const exportHeight = Number(el.dataset.exportHeight) || 0;
     const payload = {
       mode: "generic",
       title: title.trim(),
@@ -61,8 +63,10 @@
       option,
       chartType: option.series && option.series[0] ? option.series[0].type : "bar",
       fileBase: "grafico-" + slug(title),
-      width: Math.round(el.clientWidth || 0),
-      height: Math.round(el.clientHeight || 0),
+      width: exportWidth || Math.round(el.clientWidth || 0),
+      height: exportHeight || Math.round(el.clientHeight || 0),
+      exportWidth,
+      exportHeight,
       theme: theme(),
     };
     let enc;
