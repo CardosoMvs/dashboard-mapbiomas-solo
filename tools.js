@@ -1553,6 +1553,7 @@
       labelLine: { show: c.areas_mha[i] >= 10 },
     }));
     return {
+      textStyle: { fontFamily: MONTSERRAT_FONT, fontSize: 8 },
       tooltip: {
         trigger: "item",
         formatter: (p) => p.name + ": " + fmt1(p.value) + " Mha (" + fmt1(p.percent) + "%)",
@@ -1564,8 +1565,9 @@
         style: {
           text: "Estoque de\nCOS (t/ha)",
           textAlign: "center",
-          fontSize: 12,
+          fontSize: 10,
           fontWeight: 600,
+          fontFamily: MONTSERRAT_FONT,
           fill: "#444444",
           lineHeight: 16,
         },
@@ -1577,10 +1579,12 @@
         avoidLabelOverlap: true,
         itemStyle: { borderColor: "#ffffff", borderWidth: 1 },
         label: {
-          color: "#333333", fontSize: 11, lineHeight: 14,
+          color: "#545454", fontSize: 15, lineHeight: 14,
+          position: "outside", fontFamily: MONTSERRAT_FONT, fontWeight: "bold",
           formatter: (p) => fmt1(p.percent) + "%\n" + fmtInt(Math.round(p.value)) + " Mha",
         },
-        labelLine: { length: 8, length2: 8 },
+        labelLine: { length: 20, length2: 20 },
+        labelLayout: { hideOverlap: true },
         data: data,
       }],
     };

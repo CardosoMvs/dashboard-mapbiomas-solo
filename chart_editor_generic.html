@@ -175,6 +175,8 @@
           </select></label>
         <label class="field"><span>Distância das setas <b id="pieLineVal">8 px</b></span>
           <input type="range" id="pieLine" min="0" max="40" step="1" value="8"></label>
+        <label class="field"><span>Espessura do anel <b id="pieThickVal">24%</b></span>
+          <input type="range" id="pieThick" min="4" max="60" step="1" value="24"></label>
       </div>
       <p class="hint">Dentro da barra, o padrão é branco; fora, preto. Você pode ajustar a cor.</p>
     </section>
@@ -287,7 +289,9 @@
   const fontAxis = catAxis === "y" ? yAxes[0] : xAxes[0];
   const baseFontSize = (() => {
     const n = Number(fontAxis && fontAxis.axisLabel && fontAxis.axisLabel.fontSize);
-    return isFinite(n) && n >= 8 && n <= 40 ? Math.round(n) : 10;
+    if (isFinite(n) && n >= 8 && n <= 40) return Math.round(n);
+    const t = Number(base.textStyle && base.textStyle.fontSize);
+    return isFinite(t) && t >= 8 && t <= 40 ? Math.round(t) : 10;
   })();
   const firstMark = seriesBase.find((s) => s.type === "bar" || s.type === "pie") || {};
   const firstMarkLabel = firstMark.label || null;
@@ -295,13 +299,26 @@
   const basePiePos = (firstPie && firstPie.label && firstPie.label.position) || "outside";
   const basePieLine = firstPie && firstPie.labelLine && isFinite(firstPie.labelLine.length)
     ? Number(firstPie.labelLine.length) : 8;
+  const basePieOuter = (() => {
+    const r = firstPie && firstPie.radius;
+    if (Array.isArray(r) && r.length > 1) return parseFloat(r[1]) || 62;
+    if (typeof r === "string") return parseFloat(r) || 62;
+    return 62;
+  })();
+  const basePieInner = (() => {
+    const r = firstPie && firstPie.radius;
+    if (Array.isArray(r) && r.length > 1) return parseFloat(r[0]) || 38;
+    return 38;
+  })();
+  const basePieThickness = Math.max(4, Math.min(60, Math.round(basePieOuter - basePieInner)));
   const baseBarValueSize = (() => {
     const n = Number(firstMarkLabel && firstMarkLabel.fontSize);
     return isFinite(n) && n >= 8 && n <= 40 ? Math.round(n) : baseFontSize;
   })();
   const baseFontFamily = (base.textStyle && base.textStyle.fontFamily) ||
     (xAxes[0] && xAxes[0].axisLabel && xAxes[0].axisLabel.fontFamily) || DEFAULT_FONT;
-  const baseTextBold = !!(fontAxis && fontAxis.axisLabel && fontAxis.axisLabel.fontWeight === "bold");
+  const baseTextBold = !!(fontAxis && fontAxis.axisLabel && fontAxis.axisLabel.fontWeight === "bold") ||
+    !!(firstMarkLabel && firstMarkLabel.fontWeight === "bold");
   const defaultWidthAuto = !(payload.exportWidth > 0);
   const defaultChartWidth = payload.exportWidth > 0 ? Number(payload.exportWidth) : null;
   const defaultChartHeight = Math.max(300, Math.min(2000, Math.round(payload.exportHeight || payload.height || 480)));
@@ -337,6 +354,7 @@
     pieArea: true,
     piePos: basePiePos === "inside" ? "inside" : "outside",
     pieLine: basePieLine,
+    pieThickness: basePieThickness,
     barRadius: 0,
     barGap: null,
     barCenter: true,
@@ -618,6 +636,9 @@
           }
         }
         if (s.type === "pie") {
+          const outer = basePieOuter || 62;
+          const inner = Math.max(0, Math.min(outer - 2, outer - state.pieThickness));
+          s.radius = [inner + "%", outer + "%"];
           s.label.position = state.piePos;
           s.label.formatter = (p) => {
             const lines = [];
@@ -969,6 +990,8 @@
     $("#piePos").value = state.piePos;
     $("#pieLine").value = state.pieLine;
     $("#pieLineVal").textContent = state.pieLine + " px";
+    $("#pieThick").value = state.pieThickness;
+    $("#pieThickVal").textContent = state.pieThickness + "%";
     $("#titleBold").checked = state.titleBold;
     $("#textBold").checked = state.textBold;
     $("#showLegend").checked = state.showLegend;
@@ -1075,6 +1098,11 @@
       $("#pieLineVal").textContent = state.pieLine + " px";
       render();
     });
+    $("#pieThick").addEventListener("input", (e) => {
+      state.pieThickness = Number(e.target.value);
+      $("#pieThickVal").textContent = state.pieThickness + "%";
+      render();
+    });
     $("#barRadius").addEventListener("input", (e) => { state.barRadius = Number(e.target.value); $("#barRadiusVal").textContent = state.barRadius + " px"; render(); });
     $("#barCenter").addEventListener("change", (e) => {
       state.barCenter = e.target.checked;
@@ -1170,6 +1198,7 @@
       state.pieArea = true;
       state.piePos = basePiePos === "inside" ? "inside" : "outside";
       state.pieLine = basePieLine;
+      state.pieThickness = basePieThickness;
       state.series = seriesBase.map((s, i) => {
         let col = "";
         if (s.itemStyle && typeof s.itemStyle.color === "string") col = s.itemStyle.color;
