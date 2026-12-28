@@ -12,11 +12,12 @@
 .brand-logo{height:46px;width:auto;display:block}
 @media (max-width:720px){ .brand-logo{height:32px} }
 /* Logo MapBiomas Solo no canto superior esquerdo, como o anterior */
-.brand-logo-mapbiomas{height:60px;width:auto;display:block}
-@media (max-width:900px){ .brand-logo-mapbiomas{height:44px} }
-@media (max-width:520px){ .brand-logo-mapbiomas{height:36px} }
+.brand-logo-mapbiomas{height:68px;width:auto;display:block}
+@media (max-width:900px){ .brand-logo-mapbiomas{height:48px} }
+@media (max-width:520px){ .brand-logo-mapbiomas{height:40px} }
 @media (max-width:520px){
-  .brand-logo{height:28px}
+  .brand-logo:not(.brand-logo-mapbiomas){height:28px}
+  .brand-logo.brand-logo-mapbiomas{height:40px}
   #covBadge{display:none}
 }
 /* imagem única com os dois logos; o PNG tem fundo branco */

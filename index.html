@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Estoque de COS × Uso e Cobertura — Brasil (pixels brutos)</title>
+<title>Estoque de COS × Uso e Cobertura no Brasil (pixels brutos)</title>
 <meta name="description" content="Explorador dos pixels brutos de uso e cobertura da terra (MapBiomas C11) e estoque de carbono orgânico do solo (MapBiomas Solo C4) no Brasil, 1985–2025, por município, região imediata, intermediária e estado.">
 <link rel="icon" type="image/png" href="icones/icon-menor.png">
 <link rel="apple-touch-icon" href="icones/icon-menor.png">
@@ -20,20 +20,90 @@
 <div class="topbar">
   <div class="wrap">
     <div class="brand">
-      <img class="brand-logo brand-logo-mapbiomas" src="icones/logo-mapbiomas-solo.png" alt="MapBiomas Solo — Coleção 4">
+      <img class="brand-logo brand-logo-mapbiomas" src="icones/logo-mapbiomas-solo-2x.png" srcset="icones/logo-mapbiomas-solo-2x.png 2x, icones/logo-mapbiomas-solo-3x.png 3x" width="468" height="136" alt="MapBiomas Solo, Coleção 4">
     </div>
     <div class="nav" aria-label="Abas">
-      <button class="tab-btn active" data-tab="overview" role="tab" aria-selected="true">Visão geral</button>
-      <button class="tab-btn" data-tab="pixels" role="tab" aria-selected="false">Análise por pixel</button>
-      <button class="tab-btn" data-tab="training" role="tab" aria-selected="false">Amostras de Treinamento</button>
-      <button class="tab-btn" data-tab="tools" role="tab" aria-selected="false">Ferramentas</button>
+      <button class="tab-btn home-btn active" data-tab="overview" role="tab" aria-selected="true" aria-label="Página inicial" title="Voltar para a página inicial">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.8 12 3l9 7.8"/><path d="M5.5 9.4V21h13V9.4"/><path d="M9.5 21v-6h5v6"/></svg>
+      </button>
     </div>
     <button class="theme-btn" id="expandBtn" title="Abrir os gráficos em uma nova guia">⤢</button>
     <button class="theme-btn" id="themeBtn" title="Tema claro/escuro">☾</button>
   </div>
 </div>
 
-<div class="app" id="overviewApp">
+<div class="themebar" id="themeBar" hidden>
+  <div class="themebar-wrap">
+    <div class="themebar-title">
+      <span id="themeBarKicker">Módulo</span>
+      <strong id="themeBarTitle">—</strong>
+    </div>
+    <div class="themebar-tabs" id="themeBarTabs" role="tablist" aria-label="Abas do módulo"></div>
+  </div>
+</div>
+
+<div class="home-landing" id="homeLanding">
+  <div class="home-wrap">
+    <section class="home-hero">
+      <div class="home-hero-copy">
+        <span class="home-eyebrow">Coleção 4 · Brasil</span>
+        <h1>Explore os solos<br>do Brasil.</h1>
+        <p class="home-lede">Dados, mapas e amostras dos solos do Brasil: estoque de carbono orgânico, granulometria e uso da terra em uma plataforma de análise espacial e temporal.</p>
+      </div>
+      <div class="home-hero-map">
+        <img src="icones/home-hero-solo.jpg" alt="Perfil de solo com horizontes, vegetação e rochas">
+        <span class="home-map-credit">Perfil de solo · Brasil</span>
+      </div>
+    </section>
+
+    <h2 class="home-modules-title">Explore os módulos</h2>
+    <div class="home-cards">
+      <button class="home-card home-cos" type="button" data-homepage="cos">
+        <span class="home-card-media home-cos-media" aria-hidden="true">
+          <img src="icones/home-module-cos.jpg" alt="">
+          <span class="home-card-caption">Mapas anuais</span>
+        </span>
+        <span class="home-card-body">
+          <strong>Estoque de Carbono Orgânico do Solo</strong>
+          <span>41 anos de mapas anuais do estoque de carbono orgânico (1985–2025, 0–30 cm), por uso e território.</span>
+          <b class="home-card-cta">Abrir painel <i>↗</i></b>
+        </span>
+      </button>
+
+      <button class="home-card home-texture" type="button" data-homepage="texture">
+        <span class="home-card-media home-texture-media" aria-hidden="true">
+          <span class="home-tex-scale"><span>0 cm</span><i></i><span>100 cm</span></span>
+          <span class="home-tex-swatches">
+            <span class="home-tex-swatch home-tex-sand">Areia</span>
+            <span class="home-tex-swatch home-tex-silt">Silte</span>
+            <span class="home-tex-swatch home-tex-clay">Argila</span>
+            <span class="home-tex-swatch home-tex-gravel">F. grossa</span>
+          </span>
+          <span class="home-card-caption">Mapas estáticos</span>
+        </span>
+        <span class="home-card-body">
+          <strong>Granulometria</strong>
+          <span>Teores percentuais das frações argila, silte e areia na terra fina, em 0–100 cm, além da fração grossa; textura em três esquemas de classificação.</span>
+          <b class="home-card-cta">Em preparação <i>↗</i></b>
+        </span>
+      </button>
+
+      <button class="home-card home-tools" type="button" data-homepage="tools">
+        <span class="home-card-media home-tools-media" aria-hidden="true">
+          <img src="icones/home-module-map.jpg" alt="">
+          <span class="home-card-caption">Recorte e geração de mapas</span>
+        </span>
+        <span class="home-card-body">
+          <strong>Mapas e gráficos</strong>
+          <span>Personalize mapas em PNG/GIF e gráficos para análise e divulgação científica.</span>
+          <b class="home-card-cta">Abrir ferramentas <i>↗</i></b>
+        </span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<div class="app" id="overviewApp" hidden>
   <aside class="sidebar">
     <div class="card">
       <div class="side-title">Recorte</div>
@@ -84,7 +154,7 @@
           <span class="h1-line">e o Uso e Cobertura da Terra no Brasil</span>
         </h1>
         <p class="lede">
-          Cada pixel de ~30 m dos rasters brutos. Os gráficos agregam os valores brutos
+          Cada pixel de 30 m dos rasters brutos. Os gráficos agregam os valores brutos
           de uso e cobertura (MapBiomas Coleção 11) e estoque de carbono orgânico do solo
           (Estoque de COS; MapBiomas Solo Coleção 4) por UF, bioma, região intermediária, região imediata
           ou município. Explore a composição, o estoque de COS por classe e as conversões
@@ -93,7 +163,7 @@
         <div class="badges">
           <span class="badge">1985–2025 · 41 anos</span>
           <span class="badge">MapBiomas C11 · Solo C4</span>
-          <span class="badge">pixel ~30 m</span>
+          <span class="badge">pixel 30 m</span>
           <span class="badge">5.573 municípios · 27 UFs</span>
           <span class="badge" id="covBadge2">—</span>
         </div>
@@ -219,6 +289,28 @@
       </section>
     </div>
   </main>
+</div>
+
+<div class="app texture-app" id="textureApp" hidden>
+  <section class="hero pixel-hero">
+    <div class="hero-copy">
+      <h1>Granulometria <span class="unit">areia · silte · argila · 0–100 cm</span></h1>
+      <p class="lede">Teores percentuais das frações argila, silte e areia na terra fina em 0–100 cm, com resolução vertical de 10 cm, além da fração grossa; classificação textural em três esquemas de 0–100 cm.</p>
+      <div class="badges">
+        <span class="badge">0–100 cm · resolução de 10 cm</span>
+        <span class="badge">argila · silte · areia na terra fina</span>
+        <span class="badge">fração grossa</span>
+        <span class="badge">3 esquemas de classificação textural</span>
+      </div>
+    </div>
+  </section>
+  <div class="grid">
+    <section class="card span2">
+      <div class="card-head"><div><h2>Análise de granulometria por uso</h2><p>Base pixel a pixel com uso, COS, teores e classes texturais.</p></div></div>
+      <p class="hint" style="padding:18px">Os mapas de granulometria 0–100 cm e os três esquemas de classificação textural estão sendo processados em conjunto com uso e COS. Esta aba receberá os gráficos e a análise assim que o processamento terminar.</p>
+      <p class="hint" style="padding:0 18px 18px">A estrutura do módulo já separa <b>Visão geral</b>, <b>Análise por pixel</b> e <b>Amostras de Treinamento</b>. As duas últimas serão habilitadas quando os dados de granulometria estiverem prontos.</p>
+    </section>
+  </div>
 </div>
 
 <div class="app pixel-app" id="pixelApp" hidden>
@@ -570,7 +662,7 @@
             <span><i class="dot selected"></i> pixel selecionado</span>
             <span><i class="ring buffer"></i> buffer 150/300/600 m</span>
             <span><i class="ring radius5"></i> raio de 5 km</span>
-            <span><i class="square"></i> footprint do pixel (~30 m)</span>
+            <span><i class="square"></i> footprint do pixel (30 m)</span>
           </div>
           <div class="use-strip" id="pxUseStrip"></div>
           <div class="use-strip-years" id="pxUseYears"></div>

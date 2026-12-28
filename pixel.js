@@ -16,6 +16,7 @@
   const charts = {};
   const state = {
     tab: "overview",
+    homePage: "home",
     guide: "inspetor",
     uf: "BR",
     classe: "all",
@@ -2158,24 +2159,154 @@
       "Gerado em " + esc((P.meta.gerado_em || "").slice(0, 10)) + ".";
   }
 
-  function switchTab(tab) {
-    state.tab = tab;
-    const ov = $("#overviewApp");
-    const px = $("#pixelApp");
-    const tr = $("#trainingApp");
-    const tl = $("#toolsApp");
-    if (ov) ov.hidden = tab !== "overview";
-    if (px) px.hidden = tab !== "pixels";
-    if (tr) tr.hidden = tab !== "training";
-    if (tl) tl.hidden = tab !== "tools";
-    document.body.classList.toggle("pixels", tab === "pixels");
-    document.body.classList.toggle("training", tab === "training");
-    document.body.classList.toggle("tools", tab === "tools");
-    $$(".nav .tab-btn").forEach((b) => {
-      const on = b.dataset.tab === tab;
+  function updateTopNav() {
+    $$(".nav [data-tab]").forEach((b) => {
+      const on = state.tab === "overview" && state.homePage === "home";
       b.classList.toggle("active", on);
       b.setAttribute("aria-selected", on ? "true" : "false");
     });
+  }
+
+  function themeConfig() {
+    const cosTabs = [
+      { id: "overview", label: "Visão geral" },
+      { id: "pixels", label: "Análise por pixel" },
+      { id: "training", label: "Amostras de Treinamento" },
+    ];
+    if (state.tab === "pixels" || state.tab === "training") {
+      return { kicker: "Módulo COS", title: "Estoque de Carbono Orgânico do Solo", active: state.tab, tabs: cosTabs };
+    }
+    if (state.tab === "overview" && state.homePage === "cos") {
+      return { kicker: "Módulo COS", title: "Estoque de Carbono Orgânico do Solo", active: "overview", tabs: cosTabs };
+    }
+    if (state.tab === "overview" && state.homePage === "texture") {
+      return {
+        kicker: "Módulo textura",
+        title: "Granulometria",
+        active: "overview",
+        tabs: [
+          { id: "overview", label: "Visão geral" },
+          { id: "pixels", label: "Análise por pixel", soon: true },
+          { id: "training", label: "Amostras de Treinamento", soon: true },
+        ],
+      };
+    }
+    if (state.tab === "overview" && state.homePage === "tools") {
+      const active = document.querySelector("#toolsApp .tool-tabs .tab-btn.active");
+      return {
+        kicker: "Módulo ferramentas",
+        title: "Mapas e gráficos",
+        active: active ? active.dataset.tooltab : "gen",
+        tabs: [
+          { id: "gen", label: "Gerador de mapas" },
+          { id: "charts", label: "Gráficos gerais" },
+        ],
+      };
+    }
+    return null;
+  }
+
+  function updateThemeBar() {
+    const bar = $("#themeBar");
+    const tabsEl = $("#themeBarTabs");
+    if (!bar || !tabsEl) return;
+    const cfg = themeConfig();
+    bar.hidden = !cfg;
+    if (!cfg) {
+      tabsEl.innerHTML = "";
+      return;
+    }
+    const kicker = $("#themeBarKicker");
+    const title = $("#themeBarTitle");
+    if (kicker) kicker.textContent = cfg.kicker;
+    if (title) title.textContent = cfg.title;
+    tabsEl.innerHTML = cfg.tabs.map((t) => {
+      const on = t.id === cfg.active;
+      return '<button type="button" class="theme-tab' + (on ? " active" : "") + '"' +
+        ' data-theme-tab="' + t.id + '" role="tab" aria-selected="' + (on ? "true" : "false") + '"' +
+        (t.soon ? ' disabled aria-disabled="true" title="Em preparação"' : "") + ">" +
+        t.label + (t.soon ? '<span class="soon">em breve</span>' : "") + "</button>";
+    }).join("");
+  }
+
+  function applyHomeView() {
+    const isHome = state.tab === "overview";
+    const pages = {
+      home: $("#homeLanding"),
+      cos: $("#overviewApp"),
+      texture: $("#textureApp"),
+      tools: $("#toolsApp"),
+    };
+    Object.keys(pages).forEach((key) => {
+      const el = pages[key];
+      if (el) el.hidden = !isHome || state.homePage !== key;
+    });
+    document.body.classList.toggle("tools", isHome && state.homePage === "tools");
+    if (isHome && state.homePage === "tools") {
+      requestAnimationFrame(() => {
+        if (window.TOOLS_APP) window.TOOLS_APP.show();
+        updateThemeBar();
+      });
+    } else if (isHome && state.homePage === "cos") {
+      requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
+    }
+    updateTopNav();
+    updateThemeBar();
+    window.scrollTo(0, 0);
+  }
+
+  function switchHomePage(page) {
+    const allowed = { home: 1, cos: 1, texture: 1, tools: 1 };
+    state.homePage = allowed[page] ? page : "home";
+    const px = $("#pixelApp");
+    const tr = $("#trainingApp");
+    if (state.tab !== "overview") {
+      state.tab = "overview";
+      if (px) px.hidden = true;
+      if (tr) tr.hidden = true;
+      document.body.classList.remove("pixels", "training");
+    }
+    applyHomeView();
+    if (state.homePage === "home") {
+      history.replaceState(null, "", location.pathname + location.search);
+    } else if (location.hash !== "#" + state.homePage) {
+      history.replaceState(null, "", "#" + state.homePage);
+    }
+  }
+
+  function switchTab(tab) {
+    state.tab = tab;
+    const px = $("#pixelApp");
+    const tr = $("#trainingApp");
+    if (tab === "overview") {
+      if (px) px.hidden = true;
+      if (tr) tr.hidden = true;
+      document.body.classList.remove("pixels", "training");
+      applyHomeView();
+      if (state.homePage === "home") {
+        if (["#pixels", "#training", "#tools", "#cos", "#texture"].indexOf(location.hash) >= 0) {
+          history.replaceState(null, "", location.pathname + location.search);
+        }
+      } else if (state.homePage === "cos" && location.hash !== "#cos") {
+        history.replaceState(null, "", "#cos");
+      } else if (state.homePage === "texture" && location.hash !== "#texture") {
+        history.replaceState(null, "", "#texture");
+      }
+      return;
+    }
+    if (tab === "pixels" || tab === "training") state.homePage = "cos";
+    ["#homeLanding", "#overviewApp", "#textureApp", "#toolsApp"].forEach((sel) => {
+      const el = $(sel);
+      if (el) el.hidden = true;
+    });
+    if (px) px.hidden = tab !== "pixels";
+    if (tr) tr.hidden = tab !== "training";
+    document.body.classList.toggle("pixels", tab === "pixels");
+    document.body.classList.toggle("training", tab === "training");
+    document.body.classList.remove("tools");
+    updateTopNav();
+    updateThemeBar();
+    window.scrollTo(0, 0);
     if (tab === "pixels") {
       if (location.hash !== "#pixels") history.replaceState(null, "", "#pixels");
       requestAnimationFrame(() => {
@@ -2186,24 +2317,43 @@
       requestAnimationFrame(() => {
         if (window.TRAINING_APP) window.TRAINING_APP.show();
       });
-    } else if (tab === "tools") {
-      if (location.hash !== "#tools") history.replaceState(null, "", "#tools");
-      requestAnimationFrame(() => {
-        if (window.TOOLS_APP) window.TOOLS_APP.show();
-      });
-    } else {
-      if (location.hash === "#pixels" || location.hash === "#training" || location.hash === "#tools") {
-        history.replaceState(null, "", location.pathname + location.search);
-      }
-      requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
     }
   }
 
+  function switchThemeTab(tab) {
+    const cfg = themeConfig();
+    if (!cfg) return;
+    const item = cfg.tabs.find((t) => t.id === tab);
+    if (!item || item.soon) return;
+    if (state.homePage === "tools") {
+      if (window.TOOLS_APP && window.TOOLS_APP.showView) {
+        window.TOOLS_APP.showView(tab);
+        updateThemeBar();
+      }
+      return;
+    }
+    if (state.homePage === "texture" && tab !== "overview") return;
+    state.homePage = state.homePage === "texture" ? "texture" : "cos";
+    switchTab(tab);
+  }
+
   function init() {
+    const themeTabs = $("#themeBarTabs");
+    if (themeTabs) {
+      themeTabs.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-theme-tab]");
+        if (!btn || btn.disabled) return;
+        switchThemeTab(btn.dataset.themeTab);
+      });
+    }
     if (!P) {
       const note = $("#pxSampleInfo");
       if (note) note.textContent = "pixel_data.js não encontrado. Rode scripts/pixel_amostra.py.";
-      $$(".nav .tab-btn").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+      $$(".nav .tab-btn").forEach((b) => b.addEventListener("click", () => {
+        if (b.dataset.tab === "overview") switchHomePage("home");
+        else switchTab(b.dataset.tab);
+      }));
+      $$("[data-homepage]").forEach((b) => b.addEventListener("click", () => switchHomePage(b.dataset.homepage)));
       return;
     }
     buildSelects();
@@ -2211,7 +2361,11 @@
     buildMapBiomasControls();
     updateSampleInfo();
 
-    $$(".nav .tab-btn").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+    $$(".nav .tab-btn").forEach((b) => b.addEventListener("click", () => {
+      if (b.dataset.tab === "overview") switchHomePage("home");
+      else switchTab(b.dataset.tab);
+    }));
+    $$("[data-homepage]").forEach((b) => b.addEventListener("click", () => switchHomePage(b.dataset.homepage)));
     $$(".guide-list button").forEach((b) => b.addEventListener("click", () => showGuide(b.dataset.guide)));
 
     const ufSel = $("#pxUf");
@@ -2354,10 +2508,20 @@
       const g = urlParams.get("guia");
       if (g && GUIDE_ID[g]) state.guide = g;
     }
-    if (requestedAba === "pixels" || location.hash === "#pixels") switchTab("pixels");
-    else if (requestedAba === "training" || location.hash === "#training") switchTab("training");
-    else if (requestedAba === "tools" || location.hash === "#tools") switchTab("tools");
-    else switchTab("overview");
+    if (requestedAba === "pixels" || location.hash === "#pixels") {
+      state.homePage = "cos";
+      switchTab("pixels");
+    } else if (requestedAba === "training" || location.hash === "#training") {
+      state.homePage = "cos";
+      switchTab("training");
+    } else if (location.hash === "#cos" || location.hash === "#texture" || location.hash === "#tools" || requestedAba === "tools") {
+      state.homePage = location.hash === "#texture" ? "texture"
+        : location.hash === "#cos" ? "cos" : "tools";
+      switchTab("overview");
+    } else {
+      state.homePage = "home";
+      switchTab("overview");
+    }
   }
 
   init();

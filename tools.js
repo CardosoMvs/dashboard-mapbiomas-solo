@@ -2268,6 +2268,13 @@
       if (state.map) requestAnimationFrame(() => state.map.invalidateSize());
       switchToolView(state.toolView);
     },
+    showView(view) {
+      init();
+      switchToolView(view);
+    },
+    currentView() {
+      return state.toolView;
+    },
     resize() {
       if (state.map) state.map.invalidateSize();
       state.scales.forEach((fit) => fit());
