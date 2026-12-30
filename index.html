@@ -314,7 +314,28 @@
           <option value="class" disabled>Classe textural (13 classes) · em preparação</option>
         </select>
       </div>
-      <div class="hint">Recorte territorial: Brasil. Análises por UF, bioma e município exigem uma nova agregação da textura.</div>
+      <div class="field">
+        <label for="ctRecorte">Recorte territorial</label>
+        <select id="ctRecorte">
+          <option value="brasil" selected>Brasil</option>
+          <option value="uf">UF</option>
+          <option value="bioma">Bioma</option>
+          <option value="municipio">Município</option>
+        </select>
+      </div>
+      <div class="field" id="ctRecorteUfField" hidden>
+        <label for="ctRecorteUf">UF</label>
+        <select id="ctRecorteUf"></select>
+      </div>
+      <div class="field" id="ctRecorteBiomaField" hidden>
+        <label for="ctRecorteBioma">Bioma</label>
+        <select id="ctRecorteBioma"></select>
+      </div>
+      <div class="field" id="ctRecorteMunField" hidden>
+        <label for="ctRecorteMun">Município</label>
+        <select id="ctRecorteMun"></select>
+      </div>
+      <div class="hint" id="ctRecorteHint">Brasil: todos os pixels com textura válida no cruzamento nacional.</div>
     </div>
     <div class="card">
       <div class="side-title">Classes no mapa de calor</div>
@@ -344,8 +365,9 @@
           Cada pixel de 30 m dos rasters brutos. Os gráficos agregam o estoque de carbono orgânico
           do solo (MapBiomas Solo Coleção 4) por classe textural, com Grupo textural (5 classes) e
           Subgrupo textural (8 classes), em qualquer ano de 1985 a 2025. Explore onde o carbono se
-          concentra e como ele varia entre as texturas. A Classe textural (13 classes) será habilitada
-          quando a agregação por classe estiver pronta.
+          concentra e como ele varia entre as texturas. Escolha Brasil, UF, bioma ou município
+          para recalcular todas as análises no recorte. A Classe textural (13 classes) será
+          habilitada quando a agregação por classe estiver pronta.
         </p>
       </div>
     </section>

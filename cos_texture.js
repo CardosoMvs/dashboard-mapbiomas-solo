@@ -4,13 +4,20 @@
 
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => Array.from(document.querySelectorAll(s));
-  const DATA = window.COS_TEXTURE_DATA;
+  const NATIONAL_DATA = window.COS_TEXTURE_DATA;
+  let DATA = NATIONAL_DATA;
   const D = window.DASH_DATA;
   const charts = {};
-  const state = { ano: null, level: "group", selectedUses: null, changeA: null, changeB: null };
+  const state = {
+    ano: null, level: "group", selectedUses: null, changeA: null, changeB: null,
+    recorte: "brasil", uf: null, bioma: null, municipio: null, recorteLabel: "Brasil",
+  };
   const MONTSERRAT_FONT = "Montserrat, 'Segoe UI', Arial, sans-serif";
   const triSel = { group: null, subgroup: null, class: null };
   let heatBound = false;
+  let territorialLoad = null;
+  const municipioLoads = {};
+  let recorteToken = 0;
 
   const nf0 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
   const nf1 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
@@ -164,6 +171,264 @@
     return [...codes];
   }
 
+  function compactToRows(rows) {
+    return rows.map((a) => ({
+      ano: Number(a[1]), tg: Number(a[2]), ts: Number(a[3]), uso: Number(a[4]),
+      pixels: Number(a[5]), cos_n: Number(a[6]), cos_sum: Number(a[7]),
+      area_ha: Number(a[8]), cos_area_ha: Number(a[9]), mass_t: Number(a[10]),
+    }));
+  }
+
+  function loadScriptOnce(src) {
+    return new Promise((resolve, reject) => {
+      const found = document.querySelector('script[data-ct-src="' + src + '"]');
+      if (found) {
+        resolve();
+        return;
+      }
+      const s = document.createElement("script");
+      s.src = src;
+      s.async = true;
+      s.dataset.ctSrc = src;
+      s.onload = () => resolve();
+      s.onerror = () => {
+        s.remove();
+        reject(new Error("não foi possível carregar " + src));
+      };
+      document.head.appendChild(s);
+    });
+  }
+
+  function ensureTerritorialData() {
+    if (window.COS_TEXTURE_TERRITORIAL) return Promise.resolve(window.COS_TEXTURE_TERRITORIAL);
+    if (!territorialLoad) {
+      territorialLoad = loadScriptOnce("cos_texture_territorial.js").then(() => {
+        if (!window.COS_TEXTURE_TERRITORIAL) throw new Error("cos_texture_territorial.js vazio");
+        return window.COS_TEXTURE_TERRITORIAL;
+      }).catch((e) => {
+        territorialLoad = null;
+        throw e;
+      });
+    }
+    return territorialLoad;
+  }
+
+  function ensureMunicipioData(uf) {
+    if (window.COS_TEXTURE_MUN_UF && window.COS_TEXTURE_MUN_UF[uf]) {
+      return Promise.resolve(window.COS_TEXTURE_MUN_UF[uf]);
+    }
+    if (!municipioLoads[uf]) {
+      municipioLoads[uf] = loadScriptOnce("cos_texture_municipio/" + uf + ".js").then(() => {
+        const d = window.COS_TEXTURE_MUN_UF && window.COS_TEXTURE_MUN_UF[uf];
+        if (!d) throw new Error("agregação municipal de " + uf + " ainda não existe");
+        return d;
+      }).catch((e) => {
+        municipioLoads[uf] = null;
+        throw e;
+      });
+    }
+    return municipioLoads[uf];
+  }
+
+  function ufMeta() {
+    return (D && D.meta && D.meta.ufs) || [];
+  }
+
+  function biomaMeta() {
+    return ((D && D.meta && D.meta.biomas) || []).filter((b) => Number(b.v) > 0);
+  }
+
+  function biomaName(id) {
+    const b = biomaMeta().find((x) => Number(x.v) === Number(id));
+    return b ? b.nome : "Bioma " + id;
+  }
+
+  function municipiosForUf(sigla) {
+    const u = ufMeta().find((x) => x.sigla === sigla);
+    if (!u) return [];
+    return ((D && D.meta && D.meta.municipios) || [])
+      .filter((m) => Number(m.uf) === Number(u.v))
+      .sort((a, b) => String(a.nome).localeCompare(String(b.nome), "pt-BR"));
+  }
+
+  function municipioName(code) {
+    const m = ((D && D.meta && D.meta.municipios) || []).find((x) => Number(x.v) === Number(code));
+    return m ? m.nome : "Município " + code;
+  }
+
+  function setRecorteHint(msg) {
+    const el = $("#ctRecorteHint");
+    if (el) el.textContent = msg;
+  }
+
+  function syncYearControls(years) {
+    const sel = $("#ctAno");
+    if (sel) {
+      sel.innerHTML = years.map((y) => '<option value="' + y + '">' + y + "</option>").join("");
+      sel.value = String(state.ano);
+    }
+    const ca = $("#ctChangeA"), cb = $("#ctChangeB");
+    if (ca && cb) {
+      const opts = years.map((y) => '<option value="' + y + '">' + y + "</option>").join("");
+      ca.innerHTML = opts;
+      cb.innerHTML = opts;
+      ca.value = String(state.changeA);
+      cb.value = String(state.changeB);
+    }
+  }
+
+  function applyActiveRows(rows, label) {
+    const years = [...new Set(rows.map((r) => Number(r.ano)))].sort((a, b) => a - b);
+    const available = years.length ? years : (NATIONAL_DATA.meta.anos || []);
+    DATA = Object.assign({}, NATIONAL_DATA, {
+      meta: Object.assign({}, NATIONAL_DATA.meta, {
+        anos: available,
+        completo: true,
+        recorte: label,
+      }),
+      rows,
+    });
+    state.recorteLabel = label;
+    if (!available.includes(Number(state.ano))) state.ano = available[available.length - 1];
+    if (!available.includes(Number(state.changeA))) state.changeA = available[0];
+    if (!available.includes(Number(state.changeB))) state.changeB = available[available.length - 1];
+    const codes = new Set(allUseCodes());
+    if (state.selectedUses) {
+      const kept = new Set([...state.selectedUses].filter((c) => codes.has(c)));
+      state.selectedUses = kept.size ? kept : null;
+    }
+    syncYearControls(available);
+    renderUseChecks();
+    renderAll();
+  }
+
+  function toggleRecorteFields() {
+    const ufField = $("#ctRecorteUfField");
+    const bmField = $("#ctRecorteBiomaField");
+    const munField = $("#ctRecorteMunField");
+    const isUf = state.recorte === "uf" || state.recorte === "municipio";
+    if (ufField) ufField.hidden = !isUf;
+    if (bmField) bmField.hidden = state.recorte !== "bioma";
+    if (munField) munField.hidden = state.recorte !== "municipio";
+  }
+
+  function populateMunicipios(sigla) {
+    const sel = $("#ctRecorteMun");
+    if (!sel) return;
+    const list = municipiosForUf(sigla);
+    sel.innerHTML = list.map((m) => '<option value="' + m.v + '">' + m.nome + "</option>").join("");
+    if (!list.some((m) => Number(m.v) === Number(state.municipio))) {
+      state.municipio = list.length ? Number(list[0].v) : null;
+    }
+    if (state.municipio != null) sel.value = String(state.municipio);
+  }
+
+  async function refreshRecorte() {
+    const token = ++recorteToken;
+    const recorte = state.recorte;
+    try {
+      if (recorte === "brasil") {
+        state.uf = state.uf || (ufMeta()[0] && ufMeta()[0].sigla);
+        applyActiveRows(NATIONAL_DATA.rows || [], "Brasil");
+        if (token === recorteToken) setRecorteHint("Brasil: todos os pixels com textura válida no cruzamento nacional.");
+        return;
+      }
+      setRecorteHint("Carregando agregação territorial...");
+      const data = await ensureTerritorialData();
+      if (token !== recorteToken) return;
+
+      if (recorte === "uf") {
+        const uf = state.uf || (ufMeta()[0] && ufMeta()[0].sigla);
+        state.uf = uf;
+        const rows = (data.uf_rows || []).filter((a) => a[0] === uf);
+        if (!rows.length) throw new Error("sem linhas para a UF " + uf);
+        applyActiveRows(compactToRows(rows), "UF " + uf);
+        if (token === recorteToken) setRecorteHint("UF " + uf + ": mesma metodologia do Brasil, restrita aos pixels da UF.");
+      } else if (recorte === "bioma") {
+        const id = Number(state.bioma || (biomaMeta()[0] && biomaMeta()[0].v));
+        state.bioma = id;
+        const rows = (data.bioma_rows || []).filter((a) => Number(a[0]) === id);
+        if (!rows.length) throw new Error("sem linhas para o bioma " + biomaName(id));
+        applyActiveRows(compactToRows(rows), "Bioma " + biomaName(id));
+        if (token === recorteToken) setRecorteHint("Bioma " + biomaName(id) + ": pixels do bioma, em todos os anos.");
+      } else if (recorte === "municipio") {
+        const uf = state.uf || (ufMeta()[0] && ufMeta()[0].sigla);
+        state.uf = uf;
+        if (state.municipio == null) populateMunicipios(uf);
+        const mun = Number(state.municipio);
+        if (!Number.isFinite(mun)) throw new Error("escolha um município");
+        const md = await ensureMunicipioData(uf);
+        if (token !== recorteToken) return;
+        const rows = (md.rows || []).filter((a) => Number(a[0]) === mun);
+        if (!rows.length) throw new Error("sem linhas para o município " + municipioName(mun));
+        applyActiveRows(compactToRows(rows), municipioName(mun));
+        if (token === recorteToken) setRecorteHint(municipioName(mun) + " (" + uf + "): pixels do município, em todos os anos.");
+      }
+    } catch (e) {
+      if (token !== recorteToken) return;
+      setRecorteHint("Agregação territorial ainda não disponível. " + e.message + ". Exibindo Brasil.");
+      state.recorte = "brasil";
+      const sel = $("#ctRecorte");
+      if (sel) sel.value = "brasil";
+      toggleRecorteFields();
+      applyActiveRows(NATIONAL_DATA.rows || [], "Brasil");
+    }
+  }
+
+  function initRecorteControls() {
+    const sel = $("#ctRecorte");
+    if (!sel || sel.dataset.bound) return;
+    sel.dataset.bound = "1";
+
+    const ufSel = $("#ctRecorteUf");
+    if (ufSel) {
+      ufSel.innerHTML = ufMeta()
+        .map((u) => '<option value="' + u.sigla + '">' + u.sigla + " · " + u.nome + "</option>")
+        .join("");
+      state.uf = state.uf || (ufMeta()[0] && ufMeta()[0].sigla);
+      ufSel.value = state.uf;
+    }
+
+    const bmSel = $("#ctRecorteBioma");
+    if (bmSel) {
+      bmSel.innerHTML = biomaMeta()
+        .map((b) => '<option value="' + b.v + '">' + b.nome + "</option>")
+        .join("");
+      state.bioma = state.bioma || (biomaMeta()[0] && Number(biomaMeta()[0].v));
+      bmSel.value = String(state.bioma);
+    }
+
+    if (state.uf) populateMunicipios(state.uf);
+
+    sel.addEventListener("change", () => {
+      state.recorte = sel.value;
+      toggleRecorteFields();
+      if (state.recorte === "municipio") populateMunicipios(state.uf);
+      refreshRecorte();
+    });
+    if (ufSel) {
+      ufSel.addEventListener("change", () => {
+        state.uf = ufSel.value;
+        populateMunicipios(state.uf);
+        if (state.recorte === "uf" || state.recorte === "municipio") refreshRecorte();
+      });
+    }
+    if (bmSel) {
+      bmSel.addEventListener("change", () => {
+        state.bioma = Number(bmSel.value);
+        if (state.recorte === "bioma") refreshRecorte();
+      });
+    }
+    const munSel = $("#ctRecorteMun");
+    if (munSel) {
+      munSel.addEventListener("change", () => {
+        state.municipio = Number(munSel.value);
+        if (state.recorte === "municipio") refreshRecorte();
+      });
+    }
+    toggleRecorteFields();
+  }
+
   function usePixelsForYear() {
     const totals = new Map();
     (DATA.rows || []).forEach((r) => {
@@ -259,6 +524,7 @@
     const min = vals.length ? Math.min(...vals) : 0;
     const max = vals.length ? Math.max(...vals) : 1;
     const shortLabel = (s) => (String(s).length > 17 ? String(s).slice(0, 16) + "…" : String(s));
+    try { charts.heat.dispatchAction({ type: "hideTip" }); } catch (_) { /* sem tooltip */ }
     charts.heat.setOption(
       {
         animation: false,
@@ -864,17 +1130,16 @@
 
   function updateText() {
     const full = !!(DATA.meta && DATA.meta.completo);
-    const pixels = (DATA.meta && (DATA.meta.pixels_cross || DATA.meta.pixels_lidos)) || 0;
     const badge = $("#ctBadgeAno");
     if (badge) badge.textContent = String(state.ano);
     const scope = $("#ctBadgeScope");
-    if (scope) scope.textContent = full ? "Censo completo" : "Amostra inicial: 1 tile por UF";
+    if (scope) scope.textContent = state.recorteLabel || (full ? "Censo completo" : "Amostra inicial: 1 tile por UF");
     const note = $("#ctNote");
     if (note) {
       note.innerHTML =
-        (full
-          ? "<b>Censo completo.</b> Todos os 3.069 tiles e 27 UFs foram agregados. "
-          : "<b>Recorte de amostra.</b> Esta primeira versão usa 1 tile por UF (" + nf0.format(pixels) + " pixels), não o censo completo. ") +
+        (state.recorteLabel && state.recorteLabel !== "Brasil"
+          ? "<b>Recorte: " + state.recorteLabel + ".</b> "
+          : "") +
         (DATA.meta.area_real
           ? "Área real por pixel (pixelArea, com correção de latitude e elipsoide); massa de COS = soma do estoque por pixel × área real do pixel."
           : "Área calculada a partir dos pixels (" + nf2.format(DATA.meta.pixel_ha) + " ha por pixel); massa de COS = soma do estoque por pixel × área do pixel.") +
@@ -1187,9 +1452,12 @@
 
   function show() {
     if (!DATA) return;
-    if (!state.ano) buildControls();
+    if (!state.ano) {
+      buildControls();
+      initRecorteControls();
+    }
     initTriangles();
-    renderAll();
+    refreshRecorte();
     requestAnimationFrame(resize);
   }
 
