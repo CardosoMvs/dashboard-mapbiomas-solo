@@ -165,6 +165,8 @@
         <input type="range" id="barValueSize" min="8" max="40" step="1" value="11"></label>
       <label class="check" id="showPctField"><input type="checkbox" id="showPct"> Mostrar porcentagem abaixo do valor</label>
       <label class="check" id="showBarAreaField"><input type="checkbox" id="showBarArea"> Mostrar área (Mha)</label>
+      <label class="field" id="minLabelPctField"><span>Mostrar rótulos acima de <b id="minLabelPctVal">0%</b></span>
+        <input type="range" id="minLabelPct" min="0" max="50" step="1" value="0"></label>
       <label class="field" id="barAreaPosField"><span>Posição da área</span>
         <select id="barAreaPos">
           <option value="below">Abaixo da porcentagem</option>
@@ -311,6 +313,7 @@
     return null;
   })();
   const barFillApplicable = !!catAxis && seriesBase.some((s) => s.type === "bar");
+  const isMultiGrid = Array.isArray(base.grid) && base.grid.length > 1;
   const hasPctData = seriesBase.some((s) =>
     Array.isArray(s.data) && s.data.some((d) => d && typeof d === "object" && d.pct != null));
   const singleCatStack = seriesBase.length > 1 &&
@@ -344,7 +347,8 @@
   })();
   const basePieThickness = Math.max(4, Math.min(60, Math.round(basePieOuter - basePieInner)));
   const baseBarValueSize = (() => {
-    const n = Number(firstMarkLabel && firstMarkLabel.fontSize);
+    const richPct = firstMarkLabel && firstMarkLabel.rich && firstMarkLabel.rich.pct;
+    const n = Number((firstMarkLabel && firstMarkLabel.fontSize) || (richPct && richPct.fontSize));
     return isFinite(n) && n >= 8 && n <= 40 ? Math.round(n) : baseFontSize;
   })();
   const baseFontFamily = (base.textStyle && base.textStyle.fontFamily) ||
@@ -384,6 +388,7 @@
       seriesBase.some((s) => Array.isArray(s.data) && s.data.some((d) => d && typeof d === "object" && d.pct != null)),
     showBarArea: seriesBase.some((s) => Array.isArray(s.data) && s.data.some((d) => d && typeof d === "object" && d.mha != null)),
     barAreaPos: "below",
+    minLabelPct: isMultiGrid ? 3 : 0,
     hideOverlap: seriesBase.some((s) => s.labelLayout && s.labelLayout.hideOverlap === true),
     hideTiny: false,
     autoContrast: true,
@@ -396,7 +401,7 @@
     barRadius: 0,
     barGap: null,
     barCenter: true,
-    fitView: false,
+    fitView: isMultiGrid,
     categories: [],
     series: seriesBase.map((s, i) => {
       let col = "";
@@ -531,12 +536,30 @@
       textStyle: { color: T.text, fontSize: tf, fontWeight: state.titleBold ? "bold" : "normal", fontFamily: state.fontFamily },
       subtextStyle: { color: T.text2, fontSize: sf, fontWeight: weight, fontFamily: state.fontFamily },
     };
-    o.title = [title];
+    const panelTitles = isMultiGrid ? axisList(o.title) : [];
+    o.title = isMultiGrid ? [title].concat(panelTitles) : [title];
 
     // Reserva espaço para o título no topo da grade.
     const titleH = Math.ceil(2 + tf * 1.25 + 6 + (state.subtitle ? sf * 1.3 : 0) + 16);
     const grids = axisList(o.grid);
-    if (grids.length) {
+    if (isMultiGrid) {
+      const panelTop = titleH + 2;
+      const panelFont = state.fontSize + 2;
+      const panelH = Math.ceil(panelFont * 1.4) + 6;
+      panelTitles.forEach((t) => {
+        t.top = panelTop;
+        t.textStyle = Object.assign({}, t.textStyle, {
+          fontSize: panelFont,
+          fontFamily: state.fontFamily,
+          fontWeight: "bold",
+        });
+      });
+      grids.forEach((g) => {
+        g.top = Math.max(Number(g.top) || 0, panelTop + panelH + 8);
+        g.containLabel = false;
+      });
+      o.grid = grids;
+    } else if (grids.length) {
       grids.forEach((g) => {
         g.top = Math.max(Number(g.top) || 0, titleH);
         g.containLabel = true;
@@ -670,23 +693,38 @@
             (d && typeof d === "object" && !Array.isArray(d)) ? Number(d.value) : Number(d)
           );
           const sum = vals.reduce((a, b) => a + (isFinite(b) ? b : 0), 0);
+          const areaSize = Math.max(8, Math.round(state.barValueSize * 0.78));
+          const labelTextColor = s.label.color;
+          s.label.rich = {
+            pct: {
+              fontSize: state.barValueSize,
+              fontWeight: "bold",
+              fontFamily: state.fontFamily,
+              lineHeight: Math.round(state.barValueSize * 1.4),
+              color: labelTextColor,
+            },
+            mha: {
+              fontSize: areaSize,
+              fontWeight: "bold",
+              fontFamily: state.fontFamily,
+              lineHeight: Math.round(areaSize * 1.4),
+              color: labelTextColor,
+            },
+          };
           s.label.formatter = (p) => {
             const d = p.data && typeof p.data === "object" ? p.data : null;
             if (d && d.hideValueTiny) return "";
             const hasPct = d && d.pct != null;
             const pct = hasPct ? Number(d.pct) : (sum ? (Number(p.value) / sum) * 100 : 0);
-            const lines = [];
+            if (pct < state.minLabelPct) return "";
             const baseText = state.showPct
-              ? (hasPct ? fmt1(pct) + "%" : fmt1(p.value) + "\n(" + fmt1(pct) + "%)")
-              : fmt1(p.value);
-            const areaText = state.showBarArea && d && d.mha != null ? "(" + fmtMha(d.mha) + ")" : "";
-            if (areaText && state.barAreaPos === "side") {
-              lines.push(baseText + " " + areaText);
-            } else {
-              lines.push(baseText);
-              if (areaText) lines.push(areaText);
-            }
-            return lines.join("\n");
+              ? (hasPct ? "{pct|" + fmt1(pct) + "%}" : "{pct|" + fmt1(p.value) + "}\n{pct|(" + fmt1(pct) + "%)}")
+              : "{pct|" + fmt1(p.value) + "}";
+            const areaText = state.showBarArea && d && d.mha != null
+              ? "{mha|(" + fmtMha(d.mha) + ")}"
+              : "";
+            if (areaText && (state.barAreaPos === "side" || pct < 5)) return baseText + " " + areaText;
+            return areaText ? baseText + "\n" + areaText : baseText;
           };
         }
         if (s.type === "pie") {
@@ -1082,6 +1120,9 @@
     $("#showBarArea").checked = state.showBarArea;
     $("#barAreaPosField").style.display = (hasBar && barHasArea && state.showBarArea) ? "block" : "none";
     $("#barAreaPos").value = state.barAreaPos === "side" ? "side" : "below";
+    $("#minLabelPctField").style.display = (hasBar && hasPctData) ? "block" : "none";
+    $("#minLabelPct").value = state.minLabelPct;
+    $("#minLabelPctVal").textContent = state.minLabelPct + "%";
     $("#hideOverlapField").style.display = (hasBar || hasPie) ? "flex" : "none";
     $("#hideOverlap").checked = state.hideOverlap;
     $("#hideTinyField").style.display = ((hasBar && hasPctData) || hasPie) ? "flex" : "none";
@@ -1202,6 +1243,11 @@
     });
     $("#barAreaPos").addEventListener("change", (e) => {
       state.barAreaPos = e.target.value === "side" ? "side" : "below";
+      render();
+    });
+    $("#minLabelPct").addEventListener("input", (e) => {
+      state.minLabelPct = Number(e.target.value);
+      $("#minLabelPctVal").textContent = state.minLabelPct + "%";
       render();
     });
     $("#hideOverlap").addEventListener("change", (e) => {

@@ -2141,81 +2141,123 @@
     const years = [Number(yearA), Number(yearB)];
     const rows = (C.rows || []).filter((r) => r.tg > 0 && years.includes(Number(r.ano)) && r.uso > 0);
     const groups = (C.texture_groups || []).filter((g) => rows.some((r) => Number(r.tg) === Number(g.id)));
-    const values = [];
-    const categories = [];
-    groups.forEach((g) => {
-      years.forEach((year) => {
-        const parts = new Map();
-        rows.forEach((r) => {
-          if (Number(r.tg) !== Number(g.id) || Number(r.ano) !== year) return;
-          const gid = groupOf.get(Number(r.uso)) || "other";
-          parts.set(gid, (parts.get(gid) || 0) + Number(r.area_ha || 0));
-        });
-        const total = [...parts.values()].reduce((a, v) => a + v, 0);
-        categories.push(g.label + " " + year);
-        values.push({ g, year, parts, total });
+    const groupList = groups.slice().sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+    const panelData = groupList.map((g) => years.map((year) => {
+      const parts = new Map();
+      rows.forEach((r) => {
+        if (Number(r.tg) !== Number(g.id) || Number(r.ano) !== year) return;
+        const gid = groupOf.get(Number(r.uso)) || "other";
+        parts.set(gid, (parts.get(gid) || 0) + Number(r.area_ha || 0));
       });
-    });
-    const used = defs.filter((d) => values.some((v) => (v.parts.get(d.id) || 0) > 0));
-    if (values.some((v) => (v.parts.get("other") || 0) > 0)) {
+      const total = [...parts.values()].reduce((a, v) => a + v, 0);
+      return { g, year, parts, total };
+    }));
+    const used = defs.filter((d) => panelData.some((pair) => pair.some((v) => (v.parts.get(d.id) || 0) > 0)));
+    if (panelData.some((pair) => pair.some((v) => (v.parts.get("other") || 0) > 0))) {
       used.push({ id: "other", label: "Outros", color: "#b8b8b8" });
     }
-    const series = used.map((d) => ({
-      name: d.label,
-      type: "bar",
-      stack: "total",
-      barMaxWidth: 58,
-      itemStyle: { color: d.color },
-      label: {
-        show: true,
-        position: "inside",
-        fontSize: 10,
-        fontWeight: 700,
-        fontFamily: MONTSERRAT_FONT,
-        color: contrastColor(d.color),
-        formatter: (p) => (p.data.pct >= 4 ? fmt1(p.data.pct) + "%\n(" + fmtMha(p.data.mha) + ")" : ""),
-      },
-      data: values.map((v) => {
-        const area = v.parts.get(d.id) || 0;
-        const pct = v.total ? (100 * area) / v.total : 0;
-        return { value: pct, pct, mha: area / 1e6 };
-      }),
-    }));
+    const panelLeft = groupList.map((_, i) => 6 + i * 18.5);
+    const series = [];
+    used.forEach((d) => {
+      groupList.forEach((g, pi) => {
+        const col = contrastColor(d.color);
+        series.push({
+          name: d.label,
+          type: "bar",
+          stack: "panel-" + pi,
+          xAxisIndex: pi,
+          yAxisIndex: pi,
+          barWidth: "96%",
+          itemStyle: { color: d.color },
+          labelLayout: { hideOverlap: true },
+          label: {
+            show: true,
+            position: "inside",
+            color: col,
+            rich: {
+              pct: { fontSize: 16, fontWeight: 700, lineHeight: 19, color: col, fontFamily: MONTSERRAT_FONT },
+              mha: { fontSize: 12, fontWeight: 600, lineHeight: 15, color: col, fontFamily: MONTSERRAT_FONT },
+            },
+            formatter: (p) => {
+              if (!p.data || p.data.pct == null || p.data.pct < 3) return "";
+              const pctText = "{pct|" + fmt1(p.data.pct) + "%}";
+              const areaText = "{mha|(" + fmtMha(p.data.mha) + ")}";
+              return p.data.pct < 5 ? pctText + " " + areaText : pctText + "\n" + areaText;
+            },
+          },
+          data: years.map((year, yi) => {
+            const v = panelData[pi][yi];
+            const area = v.parts.get(d.id) || 0;
+            const pct = v.total ? (100 * area) / v.total : 0;
+            return { value: pct, pct, mha: area / 1e6 };
+          }),
+        });
+      });
+    });
     return {
-      textStyle: { fontFamily: MONTSERRAT_FONT },
+      textStyle: { fontFamily: MONTSERRAT_FONT, fontSize: 22 },
       tooltip: {
         trigger: "axis",
         axisPointer: { type: "shadow" },
         formatter: (ps) => {
-          const i = ps && ps[0] ? ps[0].dataIndex : 0;
-          const v = values[i];
-          if (!v) return "";
-          return "<b>" + v.g.label + " · " + v.year + "</b><br>" +
-            ps.filter((p) => p.data && p.data.pct > 0).map((p) => p.marker + p.seriesName + ": " + fmt1(p.data.pct) + "% · " + fmtMha(p.data.mha)).join("<br>");
+          if (!ps || !ps.length) return "";
+          return "<b>" + ps[0].axisValue + "</b><br>" +
+            ps.filter((p) => p.data && p.data.pct > 0.05)
+              .map((p) => p.marker + p.seriesName + ": " + fmt1(p.data.pct) + "% · " + fmtMha(p.data.mha))
+              .join("<br>");
         },
       },
-      legend: {
-        type: "scroll",
-        bottom: 0,
-        textStyle: { fontSize: 11, fontFamily: MONTSERRAT_FONT, color: "#555555" },
-        pageTextStyle: { color: "#666666" },
-        icon: "roundRect",
-        itemWidth: 13,
-        itemHeight: 9,
-      },
-      grid: { left: 56, right: 22, top: 26, bottom: 70, containLabel: true },
-      xAxis: {
+      title: groupList.map((g, i) => ({
+        text: "{sw|}  " + g.label,
+        left: panelLeft[i] + "%",
+        top: 6,
+        textStyle: {
+          fontSize: 24,
+          fontWeight: 700,
+          color: "#444444",
+          fontFamily: MONTSERRAT_FONT,
+          rich: {
+            sw: { backgroundColor: g.color, width: 18, height: 18, borderRadius: 2 },
+          },
+        },
+      })),
+      grid: groupList.map((_, i) => ({
+        left: panelLeft[i] + "%",
+        width: "14%",
+        top: 84,
+        bottom: 56,
+      })),
+      xAxis: groupList.map((g, i) => ({
         type: "category",
-        data: categories,
-        axisLabel: { fontSize: 10, fontFamily: MONTSERRAT_FONT, interval: 0, rotate: 0, width: 100, overflow: "truncate" },
+        gridIndex: i,
+        data: years.map((y) => String(y)),
+        axisLabel: {
+          fontSize: 22,
+          fontFamily: MONTSERRAT_FONT,
+          color: "#333333",
+          interval: 0,
+          rotate: 0,
+        },
         axisTick: { show: false },
-      },
-      yAxis: {
+        axisLine: { lineStyle: { color: "#999999" } },
+      })),
+      yAxis: groupList.map((g, i) => ({
         type: "value",
+        gridIndex: i,
+        min: 0,
         max: 100,
-        axisLabel: { fontSize: 11, fontFamily: MONTSERRAT_FONT, formatter: "{value}%" },
-        splitLine: { lineStyle: { color: "#eeeeee" } },
-      },
+        axisLabel: {
+          show: i === 0,
+          fontSize: 20,
+          fontFamily: MONTSERRAT_FONT,
+          color: "#555555",
+          formatter: "{value}%",
+        },
+        axisTick: { show: false },
+        axisLine: { show: false },
+        splitLine: { show: true, lineStyle: { color: "#eeeeee" } },
+        splitNumber: 5,
+      })),
       series,
     };
   }
@@ -2663,10 +2705,8 @@
       gB.addEventListener("change", rerender);
       const legend = document.getElementById("texGroupedLegend");
       if (legend) {
-        legend.innerHTML = (C.texture_groups || [])
-          .filter((g) => (C.rows || []).some((r) => Number(r.tg) === Number(g.id) && (Number(r.ano) === Number(gA.value) || Number(r.ano) === Number(gB.value))))
-          .map((g) => '<span><i style="background:' + g.color + '"></i>' + g.label + "</span>")
-          .join("");
+        legend.hidden = true;
+        legend.innerHTML = "";
       }
     }
     state.chartUso = state.chartMap.uso;
