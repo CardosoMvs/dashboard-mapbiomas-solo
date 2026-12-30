@@ -116,8 +116,6 @@
   }
 
   function cellMean(c) {
-    const ca = cellCosAreaHa(c);
-    if (c.mass_t != null && ca > 0) return c.mass_t / ca;
     return c.cos_n ? c.cos_sum / c.cos_n : null;
   }
 
@@ -370,12 +368,15 @@
         cosAreaHa += cellCosAreaHa(c);
         massT += cellMassT(c);
       });
-      const mean = cosAreaHa > 0 ? massT / cosAreaHa : (cosN ? cosSum / cosN : null);
+      const mean = cosN ? cosSum / cosN : null;
       return {
         label: g.label,
         color: g.color,
         pixels,
         area: areaHa / 1e6,
+        cosN,
+        cosSum,
+        cosArea: cosAreaHa / 1e6,
         mean,
         stock: massT / 1e9,
       };
@@ -401,6 +402,45 @@
       "</tbody>";
     const title = $("#ctTableTitle");
     if (title) title.textContent = state.level === "subgroup" ? "Resumo por subgrupo textural" : "Resumo por grupo textural";
+  }
+
+  function renderKpis() {
+    const totals = aggregateByLevel(levelRows());
+    const set = (id, value) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = value;
+    };
+    const area = totals.reduce((a, t) => a + t.area, 0);
+    const pixels = totals.reduce((a, t) => a + t.pixels, 0);
+    const stock = totals.reduce((a, t) => a + t.stock, 0);
+    const cosN = totals.reduce((a, t) => a + (t.cosN || 0), 0);
+    const cosSum = totals.reduce((a, t) => a + (t.cosSum || 0), 0);
+    const mean = cosN > 0 ? cosSum / cosN : null;
+    const topMass = totals.reduce((best, t) => (!best || t.stock > best.stock ? t : best), null);
+    const candidates = totals.filter((t) => t.mean != null && area > 0 && t.area / area >= 0.01);
+    const topMean = (candidates.length ? candidates : totals.filter((t) => t.mean != null))
+      .reduce((best, t) => (!best || t.mean > best.mean ? t : best), null);
+    const massShare = topMass && stock > 0 ? (100 * topMass.stock) / stock : 0;
+    const areaShare = topMean && area > 0 ? (100 * topMean.area) / area : 0;
+    const unit = state.level === "subgroup" ? "Subgrupo" : "Grupo";
+
+    set("ctKArea", nf1.format(area));
+    set("ctKAreaSub", "Mha em " + state.ano + " · só textura válida");
+    set("ctKMean", mean == null ? "n/d" : nf1.format(mean));
+    set("ctKMass", nf2.format(stock));
+    set("ctKMassSub", "Gt em " + state.ano);
+    set("ctKPixels", nf2.format(pixels / 1e9));
+    set("ctKTopMassLabel", unit + " com maior massa");
+    set("ctKTopMass", topMass ? topMass.label : "n/d");
+    set("ctKTopMassSub", topMass ? nf1.format(massShare) + "% da massa · " + nf1.format(topMass.area) + " Mha" : "sem dados");
+    set("ctKTopMeanLabel", unit + " com maior estoque médio");
+    set("ctKTopMean", topMean ? topMean.label : "n/d");
+    set("ctKTopMeanSub", topMean ? nf1.format(topMean.mean) + " t/ha · " + nf1.format(areaShare) + "% da área" : "sem dados");
+    const topMassEl = document.getElementById("ctKTopMass");
+    const topMeanEl = document.getElementById("ctKTopMean");
+    if (topMassEl) topMassEl.style.color = topMass && topMass.color ? topMass.color : "";
+    if (topMeanEl) topMeanEl.style.color = topMean && topMean.color ? topMean.color : "";
+    set("ctBadgeLevel", totals.length + (state.level === "subgroup" ? " subgrupos texturais" : " grupos texturais"));
   }
 
   function renderShare() {
@@ -494,7 +534,7 @@
         cosAreaHa += cellCosAreaHa(c);
         massT += cellMassT(c);
       });
-      return cosAreaHa > 0 ? massT / cosAreaHa : (cosN ? cosSum / cosN : null);
+      return cosN ? cosSum / cosN : null;
     });
   }
 
@@ -565,8 +605,8 @@
           ? "<b>Censo completo.</b> Todos os 3.069 tiles e 27 UFs foram agregados. "
           : "<b>Recorte de amostra.</b> Esta primeira versão usa 1 tile por UF (" + nf0.format(pixels) + " pixels), não o censo completo. ") +
         (DATA.meta.area_real
-          ? "Área real por pixel (pixelArea, com correção de latitude e elipsoide); massa de COS = estoque médio × área."
-          : "Área calculada a partir dos pixels (" + nf2.format(DATA.meta.pixel_ha) + " ha por pixel); massa de COS = estoque médio × área.") +
+          ? "Área real por pixel (pixelArea, com correção de latitude e elipsoide); massa de COS = soma do estoque por pixel × área real do pixel."
+          : "Área calculada a partir dos pixels (" + nf2.format(DATA.meta.pixel_ha) + " ha por pixel); massa de COS = soma do estoque por pixel × área do pixel.") +
         (full ? "" : " Os valores serão atualizados quando a agregação nacional completa for gerada.");
     }
   }
@@ -578,6 +618,7 @@
       return;
     }
     updateText();
+    renderKpis();
     renderHeat();
     renderBars();
     renderTable();
@@ -637,9 +678,86 @@
     Object.values(charts).forEach((c) => c && c.resize());
   }
 
+  const triState = { group: null, class: null };
+
+  async function loadTriangle(elId, url, key) {
+    const el = document.getElementById(elId);
+    if (!el || el.dataset.loaded) return;
+    el.dataset.loaded = "1";
+    try {
+      const res = await fetch(url, { cache: "force-cache" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      el.innerHTML = await res.text();
+      const svg = el.querySelector("svg");
+      if (!svg) throw new Error("SVG vazio");
+      if (key === "class") {
+        const colorByLabel = {
+          "MUITO ARGILOSA": "#A83800",
+          "ARGILA": "#AA8686",
+          "FRANCO ARGILOSA": "#E9A9A9",
+          "FRANCA": "#D7C5A5",
+          "FRANCO SILTOSA": "#ABBA7C",
+          "SILTE": "#298289",
+          "FRANCO ARENOSA": "#F8D488",
+          "AREIA": "#FFFE73",
+          "AREIA FRANCA": "#E4B074",
+          "FRANCO ARGILO ARENOSA": "#F4A582",
+          "ARGILO ARENOSA": "#C994C7",
+          "FRANCO ARGILO SILTOSA": "#80B1D3",
+          "ARGILO SILTOSA": "#3481A7",
+        };
+        svg.querySelectorAll("foreignObject").forEach((fo) => {
+          const label = (fo.textContent || "").replace(/\s+/g, " ").trim().toUpperCase();
+          const color = colorByLabel[label];
+          if (color) fo.dataset.tex = "tex-" + color.slice(1).toLowerCase();
+        });
+      }
+      const paths = Array.from(svg.querySelectorAll("[data-tex]"));
+      const keys = [...new Set(paths.map((p) => p.dataset.tex))];
+      triState[key] = new Set(keys);
+      const apply = () => {
+        paths.forEach((p) => p.classList.toggle("tri-dim", !triState[key].has(p.dataset.tex)));
+      };
+      paths.forEach((p) => {
+        p.addEventListener("click", () => {
+          const k = p.dataset.tex;
+          if (triState[key].has(k)) triState[key].delete(k);
+          else triState[key].add(k);
+          apply();
+        });
+      });
+      el._triKeys = keys;
+      el._triApply = apply;
+      el._triReset = () => {
+        triState[key] = new Set(keys);
+        apply();
+      };
+      apply();
+    } catch (e) {
+      el.dataset.loaded = "";
+      el.innerHTML = '<div class="tex-tri-unavailable">Triângulo indisponível.</div>';
+    }
+  }
+
+  function initTriangles() {
+    loadTriangle("ctTriGroup", "texture_triangle_group.svg", "group");
+    loadTriangle("ctTriClass", "texture_triangle_class.svg", "class");
+    const reset = $("#ctTriReset");
+    if (reset && !reset.dataset.bound) {
+      reset.dataset.bound = "1";
+      reset.addEventListener("click", () => {
+        ["ctTriGroup", "ctTriClass"].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el && el._triReset) el._triReset();
+        });
+      });
+    }
+  }
+
   function show() {
     if (!DATA) return;
     if (!state.ano) buildControls();
+    initTriangles();
     renderAll();
     requestAnimationFrame(resize);
   }

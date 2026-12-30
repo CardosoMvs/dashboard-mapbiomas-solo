@@ -40,18 +40,18 @@ Recursos principais:
 - KPIs de área, estoque médio, estoque total, pixels, municípios e cobertura.
 - Filtros por classe, com seleção de top 10, todas ou nenhuma.
 
-O módulo tem quatro abas:
+O módulo tem quatro abas, nesta ordem:
 
-- **Visão geral:** composição, estoque por classe, dispersão, séries anuais, tabela e conversões.
+- **Cruzamento com o Uso e Cobertura C11:** composição, estoque por classe, dispersão, séries anuais, tabela e conversões.
+- **Cruzamento com a Textura C04:** cruzamento do COS com uso e cobertura e grupo textural.
 - **Análise por pixel:** eventos de mudança, heatmap, séries da amostra, transições e ranking de alterações.
 - **Amostras de Treinamento:** exploração das amostras, mapa de pontos, séries e composição por uso e cobertura.
-- **Estoque de Carbono Orgânico x textura:** cruzamento do COS com uso e cobertura e grupo textural.
 
-### 2. Estoque de Carbono Orgânico x uso x textura
+### 2. Cruzamento com a textura
 
 ![Estoque de carbono orgânico por uso e textura](docs/cos-textura.png)
 
-Aba dedicada ao cruzamento entre COS, classes de uso e cobertura e grupos texturais.
+Aba dedicada ao estoque de carbono orgânico do solo por classe textural. A análise está disponível por grupo textural (5 classes) e subgrupo textural (8 classes). A classe textural (13 classes) será habilitada quando a agregação por classe estiver pronta. O uso e cobertura da terra entra como camada complementar nas análises.
 
 Recursos:
 
@@ -122,6 +122,9 @@ Resumo dos principais números de 2025:
 | UFs | 27 |
 | Municípios | 5.573 |
 | Área total | 850.936.086 ha |
+| Área do cruzamento com textura | 831,83 Mha, somente classes texturais válidas |
+| Pixels do cruzamento com textura | 9,558 bilhões |
+| Massa de COS no cruzamento com textura | 39,56 Gt |
 | Estoque total de COS | 39,56 Gt |
 | Estoque médio de COS | cerca de 48 t/ha |
 | Cruzamento COS x uso x textura | 391,9 bilhões de pixels-ano |
@@ -140,8 +143,10 @@ Os valores são brutos, sem reclassificação ou filtro de anomalias. A agregaç
 
 A área e a massa usam a área real de cada pixel, corrigida pela latitude, e não um valor fixo de 0,09 ha.
 
+A base de 0,09 ha é apenas uma aproximação de 30 m x 30 m. Na grade WGS84 usada nos mosaicos, o pixel de 30 m tem **0,0893977 ha no equador**. Usar 0,09 superestima a área em cerca de 0,67%.
+
 ```text
-area_ha = 0.09 * cos(lat) / (1 - 0.00669437999014 * sin²(lat))²
+area_ha = 0.0893977 * cos(lat) / (1 - 0.00669437999014 * sin²(lat))²
 ```
 
 Onde `lat` é a latitude em radianos.

@@ -76,6 +76,14 @@
   let lastAgg = null;
   const CACHE = new Map();
   const charts = {};
+  const USE_CHART_IDS = {
+    comp: "compChart",
+    heat: "heatChart",
+    scatter: "scatterChart",
+    line: "lineChart",
+    sankey: "sankeyChart",
+    net: "netChart",
+  };
 
   /* ------------------------------ tema ------------------------------ */
   function cssVar(name) {
@@ -295,7 +303,8 @@
       badge.innerHTML = "<b>" + fmt0(cov.n) + "</b>/" + fmt0(cov.total) + " municípios";
       if (cov.n < cov.total) badge.classList.add("warn");
     }
-    $("#covBadge2").textContent = fmt0(cov.n) + "/" + fmt0(cov.total) + " municípios agregados";
+    const badge2 = $("#covBadge2");
+    if (badge2) badge2.textContent = fmt0(cov.n) + "/" + fmt0(cov.total) + " municípios agregados";
     $("#covText").innerHTML = "<b>" + fmt0(cov.n) + "</b> de " + fmt0(cov.total) + " municípios agregados";
     $("#covBar").style.width = pct.toFixed(1) + "%";
     let quando = cov.atualizado || "";
@@ -902,6 +911,101 @@
     renderTable(lastAgg);
   }
 
+  /* ------------------------------ exportação ------------------------------ */
+  function csvField(v) {
+    const s = v == null ? "" : String(v);
+    return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+
+  function chartCsv(key) {
+    const id = USE_CHART_IDS[key];
+    const el = id && document.getElementById(id);
+    const ch = el && window.echarts ? window.echarts.getInstanceByDom(el) : null;
+    if (!ch) return { name: "grafico-" + key, rows: [["sem dados"]] };
+    const o = ch.getOption();
+    const series = o.series || [];
+    const s0 = series[0];
+    if (!s0) return { name: "grafico-" + key, rows: [["sem dados"]] };
+
+    if (s0.type === "heatmap") {
+      const xs = (o.xAxis && o.xAxis[0] && o.xAxis[0].data) || [];
+      const ys = (o.yAxis && o.yAxis[0] && o.yAxis[0].data) || [];
+      const rows = [["ano", "classe", "estoque_cos_t_ha"]];
+      (s0.data || []).forEach((item) => {
+        const v = Array.isArray(item) ? item : (item && item.value);
+        if (!v || v.length < 3) return;
+        rows.push([xs[v[0]], ys[v[1]], v[2]]);
+      });
+      return { name: "grafico-uso-" + key, rows };
+    }
+
+    if (s0.type === "sankey") {
+      const rows = [["origem", "destino", "area_ha"]];
+      (s0.links || []).forEach((l) => rows.push([l.source, l.target, l.value]));
+      return { name: "grafico-uso-" + key, rows };
+    }
+
+    if (s0.type === "scatter") {
+      const rows = [["classe", "area_ha", "estoque_cos_t_ha", "serie"]];
+      series.forEach((s) => {
+        (s.data || []).forEach((d) => {
+          const v = d && typeof d === "object" ? d.value : d;
+          if (!Array.isArray(v)) return;
+          rows.push([d.name || "", v[0], v[1], s.name || ""]);
+        });
+      });
+      return { name: "grafico-uso-" + key, rows };
+    }
+
+    const xCats = (o.xAxis && o.xAxis[0] && o.xAxis[0].data) || [];
+    const yCats = (o.yAxis && o.yAxis[0] && o.yAxis[0].data) || [];
+    const cats = xCats.length ? xCats : yCats;
+    const rows = key === "sankey"
+      ? [["transicao", "area_ha"]]
+      : [["categoria"].concat(series.map((s) => s.name || "serie"))];
+    cats.forEach((cat, idx) => {
+      const row = [cat];
+      series.forEach((s) => {
+        let v = (s.data || [])[idx];
+        if (v && typeof v === "object") v = v.value;
+        row.push(v == null ? "" : v);
+      });
+      rows.push(row);
+    });
+    return { name: "grafico-uso-" + key, rows };
+  }
+
+  function downloadBlob(name, blob) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function exportUseChart(key, kind) {
+    if (kind === "png") {
+      const id = USE_CHART_IDS[key];
+      const el = id && document.getElementById(id);
+      const ch = el && window.echarts ? window.echarts.getInstanceByDom(el) : null;
+      if (!ch) return;
+      const url = ch.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: "#ffffff" });
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "grafico-uso-" + key + ".png";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      return;
+    }
+    const csv = chartCsv(key);
+    const text = "\uFEFF" + csv.rows.map((r) => r.map(csvField).join(";")).join("\r\n");
+    downloadBlob(csv.name + ".csv", new Blob([text], { type: "text/csv;charset=utf-8" }));
+  }
+
   /* ------------------------------ mapa ------------------------------ */
   let map = null;
   let geoLayer = null;
@@ -1234,7 +1338,7 @@
       urlVis = pv.split(",").map(Number).filter((i) => Number.isInteger(i) && i >= 0 && i < NU);
     }
 
-    // Ativáveis "Arredondar" por gráfico (desligados por padrão).
+    // Um único controle de arredondamento para todos os gráficos da aba.
     const renderers = {
       comp: renderComp,
       heat: renderHeat,
@@ -1243,15 +1347,24 @@
       sankey: renderSankey,
       net: renderNet,
     };
-    $$(".round-toggle input[data-round]").forEach((cb) => {
-      const key = cb.dataset.round;
-      const label = cb.closest(".round-toggle");
-      cb.checked = !!S.round[key];
-      if (label) label.classList.toggle("is-on", cb.checked);
-      cb.addEventListener("change", () => {
-        S.round[key] = cb.checked;
-        if (label) label.classList.toggle("is-on", cb.checked);
-        if (lastAgg && renderers[key]) renderers[key](lastAgg);
+    const roundKeys = Object.keys(S.round);
+    const roundAll = $("#roundAll");
+    if (roundAll) {
+      const label = roundAll.closest(".round-toggle");
+      roundAll.checked = roundKeys.every((k) => !!S.round[k]);
+      if (label) label.classList.toggle("is-on", roundAll.checked);
+      roundAll.addEventListener("change", () => {
+        const on = roundAll.checked;
+        roundKeys.forEach((k) => { S.round[k] = on; });
+        if (label) label.classList.toggle("is-on", on);
+        if (lastAgg) roundKeys.forEach((k) => renderers[k](lastAgg));
+      });
+    }
+
+    $$("[data-use-export]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        exportUseChart(btn.dataset.useExport, btn.dataset.kind);
       });
     });
 

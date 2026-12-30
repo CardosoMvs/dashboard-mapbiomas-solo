@@ -138,6 +138,15 @@
     </div>
 
     <div class="card">
+      <div class="side-title">Exibição</div>
+      <label class="round-toggle" title="Arredondar os valores de todos os gráficos (sem casas decimais)">
+        <input type="checkbox" id="roundAll">
+        <span>Arredondar valores</span>
+      </label>
+      <div class="hint">Aplica a todos os gráficos da aba.</div>
+    </div>
+
+    <div class="card">
       <div class="side-title">Cobertura dos dados</div>
       <div class="coverage-line" id="covText">—</div>
       <div class="coverage-bar"><i id="covBar" style="width:0"></i></div>
@@ -163,9 +172,6 @@
         <div class="badges">
           <span class="badge">1985–2025 · 41 anos</span>
           <span class="badge">MapBiomas C11 · Solo C4</span>
-          <span class="badge">pixel 30 m</span>
-          <span class="badge">5.573 municípios · 27 UFs</span>
-          <span class="badge" id="covBadge2">—</span>
         </div>
       </div>
     </section>
@@ -183,10 +189,10 @@
       <section class="card span2" id="composicao">
         <div class="card-head">
           <div><h2>Composição do uso da terra</h2><p>Área (ha) das classes marcadas, 1985–2025.</p></div>
-          <label class="round-toggle" title="Arredondar os valores exibidos (sem casas decimais)">
-            <input type="checkbox" data-round="comp">
-            <span>Arredondar</span>
-          </label>
+          <div class="tr-export" role="group" aria-label="Baixar gráfico">
+            <button type="button" class="tr-export-btn" data-use-export="comp" data-kind="csv">CSV</button>
+            <button type="button" class="tr-export-btn" data-use-export="comp" data-kind="png">PNG</button>
+          </div>
         </div>
         <div class="chart medium" id="compChart"></div>
       </section>
@@ -194,10 +200,10 @@
       <section class="card" id="carbono">
         <div class="card-head">
           <div><h2>Estoque de COS médio por classe e ano</h2><p>Estoque de COS médio (t/ha) dos pixels com Estoque de COS válido; todas as classes.</p></div>
-          <label class="round-toggle" title="Arredondar os valores exibidos (sem casas decimais)">
-            <input type="checkbox" data-round="heat">
-            <span>Arredondar</span>
-          </label>
+          <div class="tr-export" role="group" aria-label="Baixar gráfico">
+            <button type="button" class="tr-export-btn" data-use-export="heat" data-kind="csv">CSV</button>
+            <button type="button" class="tr-export-btn" data-use-export="heat" data-kind="png">PNG</button>
+          </div>
         </div>
         <div class="chart tall" id="heatChart"></div>
         <div class="heat-legend">
@@ -213,11 +219,11 @@
         <div class="card-head">
           <div><h2 id="scatterTitle">Área × estoque de COS no ano</h2><p id="scatterSub">Cada ponto é uma classe; eixo X em ha (escala log).</p></div>
           <div class="card-tools">
-            <label class="round-toggle" title="Arredondar os valores exibidos (sem casas decimais)">
-              <input type="checkbox" data-round="scatter">
-              <span>Arredondar</span>
-            </label>
             <select id="scatterAno" class="mini" title="Ano do gráfico (ou média de todos os anos)"></select>
+            <div class="tr-export" role="group" aria-label="Baixar gráfico">
+              <button type="button" class="tr-export-btn" data-use-export="scatter" data-kind="csv">CSV</button>
+              <button type="button" class="tr-export-btn" data-use-export="scatter" data-kind="png">PNG</button>
+            </div>
           </div>
         </div>
         <div class="chart medium" id="scatterChart"></div>
@@ -226,10 +232,10 @@
       <section class="card">
         <div class="card-head">
           <div><h2>Estoque de COS médio das classes visíveis</h2><p>Série anual; somente as classes marcadas.</p></div>
-          <label class="round-toggle" title="Arredondar os valores exibidos (sem casas decimais)">
-            <input type="checkbox" data-round="line">
-            <span>Arredondar</span>
-          </label>
+          <div class="tr-export" role="group" aria-label="Baixar gráfico">
+            <button type="button" class="tr-export-btn" data-use-export="line" data-kind="csv">CSV</button>
+            <button type="button" class="tr-export-btn" data-use-export="line" data-kind="png">PNG</button>
+          </div>
         </div>
         <div class="chart medium" id="lineChart"></div>
       </section>
@@ -237,10 +243,10 @@
       <section class="card" id="conversoes">
         <div class="card-head">
           <div><h2>Conversões entre classes</h2><p id="sankeySub">Fluxos de pixels que mudaram de classe no intervalo.</p></div>
-          <label class="round-toggle" title="Arredondar os valores exibidos (sem casas decimais)">
-            <input type="checkbox" data-round="sankey">
-            <span>Arredondar</span>
-          </label>
+          <div class="tr-export" role="group" aria-label="Baixar gráfico">
+            <button type="button" class="tr-export-btn" data-use-export="sankey" data-kind="csv">CSV</button>
+            <button type="button" class="tr-export-btn" data-use-export="sankey" data-kind="png">PNG</button>
+          </div>
         </div>
         <div class="chart sankey" id="sankeyChart"></div>
       </section>
@@ -248,10 +254,10 @@
       <section class="card span2">
         <div class="card-head">
           <div><h2>Ganho e perda por classe</h2><p>Fluxos brutos no intervalo (ha); perda aparece negativa.</p></div>
-          <label class="round-toggle" title="Arredondar os valores exibidos (sem casas decimais)">
-            <input type="checkbox" data-round="net">
-            <span>Arredondar</span>
-          </label>
+          <div class="tr-export" role="group" aria-label="Baixar gráfico">
+            <button type="button" class="tr-export-btn" data-use-export="net" data-kind="csv">CSV</button>
+            <button type="button" class="tr-export-btn" data-use-export="net" data-kind="png">PNG</button>
+          </div>
         </div>
         <div class="chart medium" id="netChart"></div>
       </section>
@@ -291,6 +297,7 @@
   </main>
 </div>
 
+
 <div class="app cos-texture-app" id="cosTextureApp" hidden>
   <aside class="sidebar">
     <div class="card">
@@ -302,8 +309,9 @@
       <div class="field">
         <label for="ctNivel">Nível de textura</label>
         <select id="ctNivel">
-          <option value="group" selected>Grupo textural</option>
-          <option value="subgroup">Subgrupo textural</option>
+          <option value="group" selected>Grupo textural (5 classes)</option>
+          <option value="subgroup">Subgrupo textural (8 classes)</option>
+          <option value="class" disabled>Classe textural (13 classes) · em preparação</option>
         </select>
       </div>
       <div class="field">
@@ -334,12 +342,46 @@
   <main class="main">
     <section class="hero pixel-hero">
       <div class="hero-copy">
-        <h1>Estoque de Carbono Orgânico × <span class="hl">uso</span> × textura</h1>
-        <p class="lede">Estoque de carbono orgânico por classe de uso e cobertura da terra e grupo textural, para comparar onde o COS se concentra e como ele varia entre os solos.</p>
-        <div class="badges">
-          <span class="badge" id="ctBadgeAno">2025</span>
-          <span class="badge" id="ctBadgeScope">Amostra inicial: 1 tile por UF</span>
-          <span class="badge">Estoque de carbono orgânico 0–30 cm · textura 0–30 cm</span>
+        <h1>
+          Estoque de <span class="hl">Carbono Orgânico do Solo</span>
+          <span class="unit">(0–30 cm)</span>
+          <span class="h1-line">por Classes Texturais do Solo</span>
+        </h1>
+        <p class="lede">
+          Cada pixel de 30 m dos rasters brutos. Os gráficos agregam o estoque de carbono orgânico
+          do solo (MapBiomas Solo Coleção 4) por classe textural, com Grupo textural (5 classes) e
+          Subgrupo textural (8 classes), em qualquer ano de 1985 a 2025. Explore onde o carbono se
+          concentra e como ele varia entre as texturas. A Classe textural (13 classes) será habilitada
+          quando a agregação por classe estiver pronta.
+        </p>
+      </div>
+    </section>
+
+    <section class="kpis k4">
+      <div class="kpi"><div class="l">Área no cruzamento</div><div class="v" id="ctKArea">—</div><div class="s" id="ctKAreaSub">Mha no ano</div></div>
+      <div class="kpi"><div class="l">Pixels no cruzamento</div><div class="v" id="ctKPixels">—</div><div class="s">bilhões com textura válida</div></div>
+      <div class="kpi"><div class="l" id="ctKTopMassLabel">Grupo com maior massa</div><div class="v small" id="ctKTopMass">—</div><div class="s" id="ctKTopMassSub">participação na massa</div></div>
+      <div class="kpi"><div class="l" id="ctKTopMeanLabel">Grupo com maior estoque médio</div><div class="v small" id="ctKTopMean">—</div><div class="s" id="ctKTopMeanSub">t/ha e área</div></div>
+    </section>
+    <p class="ct-kpi-note">A área e os pixels do cruzamento incluem somente pixels com classe textural válida. Por isso, não representam necessariamente a área total do Brasil.</p>
+
+    <section class="card span2 tex-tri-card" id="ctTriCard">
+      <div class="card-head">
+        <div><h2>Triângulos texturais</h2><p>Clique numa classe para destacar. As classes não selecionadas ficam com opacidade reduzida.</p></div>
+        <button type="button" class="px-btn" id="ctTriReset">Mostrar todas</button>
+      </div>
+      <div class="tex-tri-grid">
+        <div class="tex-tri-panel">
+          <h3>Grupo textural</h3>
+          <div class="tex-tri" id="ctTriGroup"></div>
+        </div>
+        <div class="tex-tri-panel">
+          <h3>Subgrupo textural</h3>
+          <div class="tex-tri-unavailable">Indisponível por enquanto</div>
+        </div>
+        <div class="tex-tri-panel">
+          <h3>Classe textural</h3>
+          <div class="tex-tri" id="ctTriClass"></div>
         </div>
       </div>
     </section>

@@ -2169,10 +2169,10 @@
 
   function themeConfig() {
     const cosTabs = [
-      { id: "overview", label: "Visão geral" },
+      { id: "overview", label: "Cruzamento com o Uso e Cobertura C11" },
+      { id: "crosstex", label: "Cruzamento com a Textura C04" },
       { id: "pixels", label: "Análise por pixel" },
       { id: "training", label: "Amostras de Treinamento" },
-      { id: "crosstex", label: "Estoque de Carbono Orgânico × textura" },
     ];
     if (state.tab === "pixels" || state.tab === "training" || state.tab === "crosstex") {
       return { kicker: "Módulo COS", title: "Estoque de Carbono Orgânico do Solo", active: state.tab, tabs: cosTabs };
