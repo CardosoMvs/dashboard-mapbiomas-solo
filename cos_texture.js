@@ -7,11 +7,14 @@
   const DATA = window.COS_TEXTURE_DATA;
   const D = window.DASH_DATA;
   const charts = {};
-  const state = { ano: null, metric: "area", level: "group", selectedUses: null };
+  const state = { ano: null, level: "group", selectedUses: null, changeA: null, changeB: null };
+  const MONTSERRAT_FONT = "Montserrat, 'Segoe UI', Arial, sans-serif";
   const triSel = { group: null, subgroup: null, class: null };
+  let heatBound = false;
 
   const nf0 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
   const nf1 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
+  const fmt1 = (v) => nf1.format(v);
   const nf2 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
   const HEATMAP_HIDDEN_USES = new Set([23, 24, 30]); // Praia/Duna/Areal, Área Urbanizada, Mineração
   const fallbackColors = ["#1f8d49", "#7dc975", "#d6bc74", "#edde8e", "#e974ed", "#db7093", "#ffaa5f", "#ffd966", "#f2b705", "#d4271e", "#9c0027", "#2532e4"];
@@ -52,16 +55,26 @@
     return state.level === "subgroup" ? Number(row.ts) : Number(row.tg);
   }
 
-  function levelRows() {
+  function rowsForYear(year) {
     const sel = triSel[state.level];
     return (DATA.rows || []).filter(
-      (r) => Number(r.ano) === state.ano && Number(r.uso) > 0 && levelKey(r) > 0 &&
+      (r) => Number(r.ano) === Number(year) && Number(r.uso) > 0 && levelKey(r) > 0 &&
         (!sel || sel.has(levelKey(r)))
     );
   }
 
-  function levelList() {
-    const present = new Set(levelRows().map(levelKey));
+  function levelRows() {
+    return rowsForYear(state.ano);
+  }
+
+  function allLevelRows() {
+    return (DATA.rows || []).filter(
+      (r) => Number(r.ano) === Number(state.ano) && Number(r.uso) > 0 && levelKey(r) > 0
+    );
+  }
+
+  function levelList(rows) {
+    const present = new Set((rows || levelRows()).map(levelKey));
     const meta = levelMeta();
     return [...present]
       .sort((a, b) => a - b)
@@ -206,14 +219,27 @@
     return { text: cssVar("--text", "#191919"), text2: cssVar("--text-2", "#5f6b76"), grid: cssVar("--grid", "#e6eaee") };
   }
 
+  function contrastColor(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ""));
+    if (!m) return "#ffffff";
+    const n = parseInt(m[1], 16);
+    const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.58 ? "#111111" : "#ffffff";
+  }
+
   function renderHeat() {
     const el = $("#ctHeat");
     if (!el) return;
     if (!charts.heat) charts.heat = echarts.init(el);
-    const cmap = cells(levelRows());
-    const levels = levelList();
+    const allLevels = levelList(allLevelRows());
+    const cmap = cells(allLevelRows());
+    const levels = allLevels;
     const uses = allUses(cmap).filter((u) => !state.selectedUses || state.selectedUses.has(Number(u)));
+    const sel = triSel[state.level];
+    const dimmed = !!sel && sel.size > 0 && sel.size < levels.length;
     const xs = levels.map((g) => g.label);
+    const { text, text2, grid } = baseAxisText();
+    const muted = echarts.color.modifyAlpha(text2, 0.45);
     const height = Math.max(620, uses.length * 30 + 150);
     el.style.height = height + "px";
     if (charts.heat) charts.heat.resize();
@@ -224,13 +250,15 @@
         const c = cmap.get(g.id + "|" + uso);
         const mean = c ? cellMean(c) : null;
         if (mean == null) return;
-        values.push({ value: [xi, yi, mean], c });
+        const item = { value: [xi, yi, mean], c };
+        if (dimmed && !sel.has(g.id)) item.itemStyle = { opacity: 0.16 };
+        values.push(item);
       });
     });
     const vals = values.map((v) => v.value[2]);
     const min = vals.length ? Math.min(...vals) : 0;
     const max = vals.length ? Math.max(...vals) : 1;
-    const { text, text2, grid } = baseAxisText();
+    const shortLabel = (s) => (String(s).length > 17 ? String(s).slice(0, 16) + "…" : String(s));
     charts.heat.setOption(
       {
         animation: false,
@@ -245,7 +273,8 @@
               levelLabel(c.key) + "<br>" +
               "Estoque médio: <b>" + (mean == null ? "n/d" : nf1.format(mean) + " t/ha") + "</b><br>" +
               "Área real: " + nf2.format(cellAreaHa(c) / 1e6) + " Mha<br>" +
-              "Pixels: " + nf0.format(c.pixels)
+              "Pixels: " + nf0.format(c.pixels) +
+              (dimmed ? "<br><i>Clique na coluna para incluir ou remover a classe do filtro.</i>" : "")
             );
           },
         },
@@ -253,7 +282,25 @@
         xAxis: {
           type: "category",
           data: xs,
-          axisLabel: { color: text2, fontSize: 10, rotate: 28, interval: 0, width: 95, overflow: "truncate" },
+          triggerEvent: true,
+          axisLabel: {
+            color: dimmed ? muted : text2,
+            fontSize: 10,
+            rotate: 28,
+            interval: 0,
+            width: 95,
+            overflow: "truncate",
+            triggerEvent: true,
+            formatter: (value, idx) => {
+              if (!dimmed) return value;
+              const on = sel.has(levels[idx].id);
+              return (on ? "{on|" : "{off|") + shortLabel(value) + "}";
+            },
+            rich: {
+              on: { color: text, fontSize: 10, fontWeight: 700 },
+              off: { color: muted, fontSize: 10, fontWeight: 400 },
+            },
+          },
           axisLine: { lineStyle: { color: grid } },
           axisTick: { show: false },
           splitArea: { show: true, areaStyle: { color: ["transparent", "rgba(0,0,0,0.035)"] } },
@@ -292,20 +339,43 @@
       },
       true
     );
+    charts.heat._levelIds = levels.map((g) => g.id);
+    charts.heat._levelLabels = xs;
+    if (!heatBound) {
+      heatBound = true;
+      charts.heat.getZr().on("click", (e) => {
+        const ids = charts.heat._levelIds || [];
+        if (!ids.length) return;
+        const box = el.getBoundingClientRect();
+        const W = box.width, H = box.height;
+        const left = state.level === "subgroup" ? 160 : 150;
+        const right = 24, bottom = 82, top = 24;
+        const x = e.offsetX, y = e.offsetY;
+        if (x < left || x > W - right) return;
+        const onLabels = y > H - bottom + 2 && y < H - 40;
+        const onCells = y >= top && y <= H - bottom;
+        if (!onLabels && !onCells) return;
+        const step = (W - right - left) / ids.length;
+        const idx = Math.floor((x - left) / step);
+        if (idx < 0 || idx >= ids.length) return;
+        toggleTextureLevel(ids[idx]);
+      });
+    }
     const title = $("#ctHeatTitle");
     const sub = $("#ctHeatSub");
     if (title) title.textContent = "Estoque de Carbono Orgânico médio por uso e " + levelName();
-    if (sub) sub.textContent = "Cor = estoque de carbono orgânico médio (t/ha). Linhas: classes de uso e cobertura; colunas: " + (state.level === "subgroup" ? "subgrupos texturais." : "grupos texturais.");
+    if (sub) sub.textContent = "Cor = estoque de carbono orgânico médio (t/ha). Linhas: classes de uso e cobertura; colunas: " + (state.level === "subgroup" ? "subgrupos texturais." : "grupos texturais.") + " Clique em uma classe textural para filtrar toda a aba.";
   }
 
-  function renderBars() {
-    const el = $("#ctBars");
+  function renderBarChart(elId, titleId, subId, isArea, key) {
+    const el = $(elId);
     if (!el) return;
-    if (!charts.bars) charts.bars = echarts.init(el);
+    if (!charts[key]) charts[key] = echarts.init(el);
     const cmap = cells(levelRows());
     const levels = levelList();
     const uses = topUses(cmap, 8);
-    const isArea = state.metric === "area";
+    const unit = isArea ? "Mha" : "Gt";
+    const scale = isArea ? 1e6 : 1e9;
     const series = uses.map((uso, i) => ({
       name: useName(uso),
       type: "bar",
@@ -316,17 +386,17 @@
       data: levels.map((g) => {
         const c = cmap.get(g.id + "|" + uso);
         if (!c) return 0;
-        return isArea ? cellAreaHa(c) / 1e6 : cellMassT(c) / 1e9;
+        return (isArea ? cellAreaHa(c) : cellMassT(c)) / scale;
       }),
     }));
     const { text2, grid } = baseAxisText();
-    charts.bars.setOption(
+    charts[key].setOption(
       {
         animation: false,
         tooltip: {
           trigger: "axis",
           axisPointer: { type: "shadow" },
-          valueFormatter: (v) => (isArea ? nf2.format(v) + " Mha" : nf2.format(v) + " Gt"),
+          valueFormatter: (v) => nf2.format(v) + " " + unit,
         },
         legend: { type: "scroll", bottom: 0, textStyle: { color: text2, fontSize: 10 }, pageTextStyle: { color: text2 } },
         grid: { left: 54, right: 20, top: 24, bottom: 78 },
@@ -339,7 +409,7 @@
         },
         yAxis: {
           type: "value",
-          name: isArea ? "Mha" : "Gt",
+          name: unit,
           nameTextStyle: { color: text2, fontSize: 10 },
           axisLabel: { color: text2, fontSize: 10 },
           splitLine: { lineStyle: { color: grid } },
@@ -348,10 +418,15 @@
       },
       true
     );
-    const title = $("#ctBarTitle");
-    const sub = $("#ctBarSub");
-    if (title) title.textContent = isArea ? "Área por textura e uso" : "Massa de COS por textura e uso";
+    const title = $(titleId);
+    const sub = $(subId);
+    if (title) title.textContent = (isArea ? "Área por textura e uso" : "Massa de COS por textura e uso");
     if (sub) sub.textContent = (isArea ? "Mha" : "Gt de massa de COS") + " por " + levelName() + ", empilhados pelas principais classes de uso.";
+  }
+
+  function renderBars() {
+    renderBarChart("#ctBars", "#ctBarTitle", "#ctBarSub", true, "bars");
+    renderBarChart("#ctBarsMass", "#ctBarMassTitle", "#ctBarMassSub", false, "barsMass");
   }
 
   function aggregateByLevel(rows) {
@@ -383,22 +458,233 @@
     });
   }
 
+  function renderScatter() {
+    const el = $("#ctScatter");
+    if (!el) return;
+    if (!charts.scatter) charts.scatter = echarts.init(el);
+    const totals = aggregateByLevel(levelRows()).filter((t) => t.area > 0 && t.mean != null);
+    if (!totals.length) { charts.scatter.clear(); return; }
+    const { text2, grid } = baseAxisText();
+    charts.scatter.setOption({
+      animation: false,
+      tooltip: {
+        trigger: "item",
+        formatter: (p) => {
+          const d = p.data || {};
+          return "<b>" + d.name + "</b><br>Área: " + nf2.format(d.value[0]) + " Mha<br>" +
+            "COS médio: " + nf1.format(d.value[1]) + " t/ha<br>" +
+            "Massa de COS: " + nf2.format(d.value[2]) + " Gt";
+        },
+      },
+      grid: { left: 58, right: 30, top: 28, bottom: 52, containLabel: true },
+      xAxis: {
+        type: "log",
+        min: 0.5,
+        name: "Mha (log)",
+        nameTextStyle: { color: text2, fontSize: 10 },
+        axisLabel: { color: text2, fontSize: 10 },
+        splitLine: { lineStyle: { color: grid } },
+      },
+      yAxis: {
+        type: "value",
+        name: "t/ha",
+        nameTextStyle: { color: text2, fontSize: 10 },
+        axisLabel: { color: text2, fontSize: 10 },
+        splitLine: { lineStyle: { color: grid } },
+      },
+      series: [{
+        type: "scatter",
+        data: totals.map((t) => ({
+          name: t.label,
+          value: [t.area, t.mean, t.stock],
+          itemStyle: { color: t.color },
+        })),
+        symbolSize: (v) => 9 + Math.sqrt(Math.max(0, v[2])) * 3,
+        label: {
+          show: true,
+          position: "right",
+          formatter: (p) => p.name,
+          fontSize: 9,
+          color: text2,
+          fontFamily: MONTSERRAT_FONT,
+        },
+        labelLayout: { hideOverlap: true },
+        emphasis: { scale: 1.15 },
+      }],
+    }, true);
+  }
+
+  function renderMix() {
+    const el = $("#ctMix");
+    if (!el) return;
+    if (!charts.mix) charts.mix = echarts.init(el);
+    const cmap = cells(levelRows());
+    const levels = levelList();
+    const uses = topUses(cmap, 10);
+    if (!levels.length || !uses.length) { charts.mix.clear(); return; }
+    const totalByUse = new Map();
+    cmap.forEach((c) => totalByUse.set(c.uso, (totalByUse.get(c.uso) || 0) + cellAreaHa(c)));
+    const series = levels.map((g) => ({
+      name: g.label,
+      type: "bar",
+      stack: "total",
+      barMaxWidth: 27,
+      itemStyle: { color: g.color },
+      emphasis: { focus: "series" },
+      label: {
+        show: true,
+        position: "inside",
+        fontSize: 9,
+        fontFamily: MONTSERRAT_FONT,
+        color: contrastColor(g.color),
+        formatter: (p) => (p.data && p.data.pct >= 5 ? fmt1(p.data.pct) + "%" : ""),
+      },
+      data: uses.map((u) => {
+        const c = cmap.get(g.id + "|" + u);
+        const area = c ? cellAreaHa(c) : 0;
+        const total = totalByUse.get(u) || 0;
+        return { value: total ? (100 * area) / total : 0, pct: total ? (100 * area) / total : 0 };
+      }),
+    }));
+    el.style.height = Math.max(300, uses.length * 34 + 96) + "px";
+    charts.mix.resize();
+    const { text2, grid } = baseAxisText();
+    charts.mix.setOption({
+      animation: false,
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        formatter: (ps) => {
+          const i = ps && ps[0] ? ps[0].dataIndex : 0;
+          return "<b>" + useName(uses[i]) + "</b><br>" +
+            ps.filter((p) => p.data && p.data.pct > 0.05)
+              .map((p) => p.marker + p.seriesName + ": " + fmt1(p.data.pct) + "%").join("<br>");
+        },
+      },
+      legend: { bottom: 0, type: "scroll", textStyle: { color: text2, fontSize: 10 } },
+      grid: { left: state.level === "subgroup" ? 186 : 168, right: 26, top: 24, bottom: 62, containLabel: true },
+      xAxis: {
+        type: "value",
+        max: 100,
+        axisLabel: { color: text2, fontSize: 10, formatter: "{value}%" },
+        splitLine: { lineStyle: { color: grid } },
+      },
+      yAxis: {
+        type: "category",
+        inverse: true,
+        data: uses.map((u) => useName(u)),
+        axisLabel: { color: text2, fontSize: 10, width: 150, overflow: "truncate" },
+        axisLine: { lineStyle: { color: grid } },
+        axisTick: { show: false },
+      },
+      series,
+    }, true);
+    const sub = $("#ctMixSub");
+    if (sub) sub.textContent = "Participação das texturas na área de cada uso, por " + levelName() + ", em " + state.ano + ".";
+  }
+
+  function renderChange() {
+    const el = $("#ctChange");
+    if (!el) return;
+    if (!charts.change) charts.change = echarts.init(el);
+    const a = Number(state.changeA), b = Number(state.changeB);
+    if (!isFinite(a) || !isFinite(b)) { charts.change.clear(); return; }
+    const totalsA = aggregateByLevel(rowsForYear(a));
+    const totalsB = aggregateByLevel(rowsForYear(b));
+    const levels = levelList();
+    const val = (t) => (t ? t.stock : 0);
+    const rows = levels.map((g) => {
+      const A = totalsA.find((x) => x.label === g.label);
+      const B = totalsB.find((x) => x.label === g.label);
+      return { label: g.label, value: +(val(B) - val(A)).toFixed(2) };
+    });
+    el.style.height = Math.max(280, rows.length * 36 + 96) + "px";
+    charts.change.resize();
+    const { text2, grid } = baseAxisText();
+    charts.change.setOption({
+      animation: false,
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        valueFormatter: (v) => nf2.format(v) + " Gt",
+      },
+      grid: { left: state.level === "subgroup" ? 186 : 168, right: 62, top: 24, bottom: 42, containLabel: true },
+      xAxis: {
+        type: "value",
+        name: "Gt",
+        nameTextStyle: { color: text2, fontSize: 10 },
+        axisLabel: { color: text2, fontSize: 10 },
+        splitLine: { lineStyle: { color: grid } },
+      },
+      yAxis: {
+        type: "category",
+        inverse: true,
+        data: rows.map((r) => r.label),
+        axisLabel: { color: text2, fontSize: 10, width: 150, overflow: "truncate" },
+        axisLine: { lineStyle: { color: grid } },
+        axisTick: { show: false },
+      },
+      series: [{
+        type: "bar",
+        data: rows.map((r) => ({
+          value: r.value,
+          itemStyle: { color: r.value >= 0 ? "#1f8d49" : "#d4271e" },
+          label: { position: r.value >= 0 ? "right" : "left" },
+        })),
+        label: {
+          show: true,
+          color: text2,
+          fontSize: 9,
+          fontFamily: MONTSERRAT_FONT,
+          formatter: (p) => (p.value > 0 ? "+" : "") + nf2.format(p.value),
+        },
+      }],
+    }, true);
+    const sub = $("#ctChangeSub");
+    if (sub) sub.textContent = "Variação da massa de COS (Gt) por " + levelName() + " entre " + a + " e " + b + ".";
+    const insight = $("#ctChangeInsight");
+    if (insight) {
+      const sorted = rows.slice().sort((x, y) => y.value - x.value);
+      const pos = sorted[0], neg = sorted[sorted.length - 1];
+      const unit = "Gt";
+      const parts = [];
+      if (pos && pos.value > 0.005) parts.push("<b>" + pos.label + "</b> variou +" + nf2.format(pos.value) + " " + unit + ".");
+      if (neg && neg.value < -0.005 && neg.label !== pos.label) parts.push("<b>" + neg.label + "</b> variou " + nf2.format(neg.value) + " " + unit + ".");
+      insight.innerHTML = parts.length ? "Leitura: " + parts.join(" ") : "Leitura: sem mudança relevante entre os anos escolhidos.";
+    }
+  }
+
   function renderTable() {
     const el = $("#ctTable");
     if (!el) return;
     const totals = aggregateByLevel(levelRows());
+    const totalArea = totals.reduce((a, t) => a + t.area, 0);
+    const totalStock = totals.reduce((a, t) => a + t.stock, 0);
+    const a = Number(state.changeA), b = Number(state.changeB);
+    const totalsA = aggregateByLevel(rowsForYear(a));
+    const totalsB = aggregateByLevel(rowsForYear(b));
+    const label = state.level === "subgroup" ? "Subgrupo textural" : "Grupo textural";
+    const delta = (t, key) => {
+      const A = totalsA.find((x) => x.label === t.label);
+      const B = totalsB.find((x) => x.label === t.label);
+      return (B ? B[key] : 0) - (A ? A[key] : 0);
+    };
+    const colorDelta = (v) => (v > 0.005 ? "color:#1f8d49" : v < -0.005 ? "color:#d4271e" : "");
     el.innerHTML =
-      "<thead><tr><th>" + (state.level === "subgroup" ? "Subgrupo textural" : "Grupo textural") + "</th><th>Pixels</th><th>Área (Mha)</th><th>Estoque médio (t/ha)</th><th>Massa de COS (Gt)</th></tr></thead><tbody>" +
-      totals
-        .map(
-          (t) =>
-            '<tr><td><span class="tr-tex-dot" style="background:' + t.color + '"></span>' + t.label + "</td>" +
-            "<td>" + nf0.format(t.pixels) + "</td>" +
-            "<td>" + nf2.format(t.area) + "</td>" +
-            "<td>" + (t.mean == null ? "n/d" : nf1.format(t.mean)) + "</td>" +
-            "<td>" + nf2.format(t.stock) + "</td></tr>"
-        )
-        .join("") +
+      "<thead><tr><th>" + label + "</th><th>Pixels</th><th>Área (Mha)</th><th>% área</th>" +
+      "<th>COS médio (t/ha)</th><th>Massa (Gt)</th><th>% massa</th>" +
+      "<th>Δ massa " + a + "→" + b + "</th></tr></thead><tbody>" +
+      totals.map((t) => {
+        const dM = delta(t, "stock");
+        return '<tr><td><span class="tr-tex-dot" style="background:' + t.color + '"></span>' + t.label + "</td>" +
+          "<td>" + nf0.format(t.pixels) + "</td>" +
+          "<td>" + nf2.format(t.area) + "</td>" +
+          "<td>" + nf1.format(totalArea ? (100 * t.area) / totalArea : 0) + "%</td>" +
+          "<td>" + (t.mean == null ? "n/d" : nf1.format(t.mean)) + "</td>" +
+          "<td>" + nf2.format(t.stock) + "</td>" +
+          "<td>" + nf1.format(totalStock ? (100 * t.stock) / totalStock : 0) + "%</td>" +
+          '<td style="' + colorDelta(dM) + '">' + (dM > 0 ? "+" : "") + nf2.format(dM) + "</td></tr>";
+      }).join("") +
       "</tbody>";
     const title = $("#ctTableTitle");
     if (title) title.textContent = state.level === "subgroup" ? "Resumo por subgrupo textural" : "Resumo por grupo textural";
@@ -523,70 +809,57 @@
     }
   }
 
-  function meanByLevelForYear(year) {
-    const sel = triSel[state.level];
-    const cmap = cells((DATA.rows || []).filter(
-      (r) => Number(r.ano) === year && Number(r.uso) > 0 && levelKey(r) > 0 &&
-        (!sel || sel.has(levelKey(r)))
-    ));
-    return levelList().map((g) => {
-      let cosN = 0, cosSum = 0, cosAreaHa = 0, massT = 0;
-      cmap.forEach((c) => {
-        if (c.key !== Number(g.id)) return;
-        cosN += c.cos_n;
-        cosSum += c.cos_sum;
-        cosAreaHa += cellCosAreaHa(c);
-        massT += cellMassT(c);
-      });
-      return cosN ? cosSum / cosN : null;
-    });
-  }
-
   function renderTrend() {
-    const el = $("#ctTrend");
+    const el = $("#ctLine");
     if (!el) return;
     if (!charts.trend) charts.trend = echarts.init(el);
+    const levels = levelList();
     const years = DATA.meta.anos || [];
-    const colors = ["#c7a17a", "#8c3b1e", "#257de0", "#1f8d49"];
-    const series = years.map((y, i) => ({
-      name: String(y),
-      type: "bar",
-      barMaxWidth: 22,
-      itemStyle: { color: colors[i % colors.length] },
-      data: meanByLevelForYear(y),
-    }));
+    const byYear = years.map((y) => aggregateByLevel(rowsForYear(y)));
     const { text2, grid } = baseAxisText();
+    const series = levels.map((g) => ({
+      name: g.label,
+      type: "line",
+      showSymbol: false,
+      connectNulls: false,
+      lineStyle: { width: 2 },
+      itemStyle: { color: g.color },
+      data: byYear.map((totals) => {
+        const t = totals.find((x) => x.label === g.label);
+        return t && t.mean != null ? t.mean : null;
+      }),
+    }));
     charts.trend.setOption(
       {
         animation: false,
         tooltip: {
           trigger: "axis",
-          axisPointer: { type: "shadow" },
+          axisPointer: { type: "line" },
           valueFormatter: (v) => (v == null ? "n/d" : nf1.format(v) + " t/ha"),
         },
-        legend: { bottom: 0, textStyle: { color: text2, fontSize: 10 } },
-        grid: { left: state.level === "subgroup" ? 150 : 130, right: 34, top: 24, bottom: 62 },
+        legend: { bottom: 0, type: "scroll", textStyle: { color: text2, fontSize: 10 } },
+        grid: { left: 54, right: 26, top: 26, bottom: 62, containLabel: true },
         xAxis: {
+          type: "category",
+          data: years,
+          boundaryGap: false,
+          axisLabel: { color: text2, fontSize: 10 },
+          axisLine: { lineStyle: { color: grid } },
+          axisTick: { show: false },
+        },
+        yAxis: {
           type: "value",
           name: "t/ha",
           nameTextStyle: { color: text2, fontSize: 10 },
           axisLabel: { color: text2, fontSize: 10 },
           splitLine: { lineStyle: { color: grid } },
         },
-        yAxis: {
-          type: "category",
-          data: levelList().map((g) => g.label),
-          inverse: true,
-          axisLabel: { color: text2, fontSize: 10, width: 130, overflow: "truncate" },
-          axisLine: { lineStyle: { color: grid } },
-          axisTick: { show: false },
-        },
         series,
       },
       true
     );
-    const sub = $("#ctTrendSub");
-    if (sub) sub.textContent = "Estoque médio de carbono orgânico por " + levelName() + " em " + years.join(" e ") + ".";
+    const sub = $("#ctLineSub");
+    if (sub) sub.textContent = "Estoque de carbono orgânico médio por " + levelName() + ", de 1985 a 2025.";
   }
 
   function updateText() {
@@ -594,12 +867,6 @@
     const pixels = (DATA.meta && (DATA.meta.pixels_cross || DATA.meta.pixels_lidos)) || 0;
     const badge = $("#ctBadgeAno");
     if (badge) badge.textContent = String(state.ano);
-    const sample = $("#ctSample");
-    if (sample && DATA.meta) {
-      sample.textContent = full
-        ? "Censo completo: " + nf0.format(DATA.meta.tiles) + " tiles, " + nf0.format(pixels) + " pixels no cruzamento."
-        : "Amostra inicial: " + DATA.meta.tiles + " tiles, 1 por UF, com " + nf0.format(pixels) + " pixels lidos.";
-    }
     const scope = $("#ctBadgeScope");
     if (scope) scope.textContent = full ? "Censo completo" : "Amostra inicial: 1 tile por UF";
     const note = $("#ctNote");
@@ -623,11 +890,14 @@
     }
     updateText();
     renderKpis();
-    renderHeat();
-    renderBars();
-    renderTable();
-    renderShare();
     renderTrend();
+    renderBars();
+    renderScatter();
+    renderMix();
+    renderChange();
+    renderShare();
+    renderHeat();
+    renderTable();
   }
 
   function buildControls() {
@@ -640,13 +910,25 @@
       state.ano = Number(sel.value);
       renderAll();
     });
-    const metric = $("#ctMetric");
-    if (metric) {
-      metric.value = state.metric;
-      metric.addEventListener("change", () => {
-        state.metric = metric.value;
-        renderBars();
+    const ca = $("#ctChangeA"), cb = $("#ctChangeB");
+    const years = DATA.meta.anos || [];
+    if (ca && cb) {
+      [ca, cb].forEach((sel2) => {
+        sel2.innerHTML = "";
+        years.forEach((y) => sel2.add(new Option(String(y), String(y))));
       });
+      state.changeA = years.includes(1985) ? 1985 : Number(years[0]);
+      state.changeB = years.includes(2025) ? 2025 : Number(years[years.length - 1]);
+      ca.value = String(state.changeA);
+      cb.value = String(state.changeB);
+      const rerenderChange = () => {
+        state.changeA = Number(ca.value);
+        state.changeB = Number(cb.value);
+        renderChange();
+        renderTable();
+      };
+      ca.addEventListener("change", rerenderChange);
+      cb.addEventListener("change", rerenderChange);
     }
     const nivel = $("#ctNivel");
     if (nivel) {
@@ -833,6 +1115,25 @@
       triSel[key] = new Set(el._triValues);
       el._triApply();
     }
+  }
+
+  function toggleTextureLevel(id) {
+    const key = state.level;
+    const el = triElForLevel(key);
+    const values = el && el._triValues ? el._triValues : [id];
+    if (!triSel[key]) triSel[key] = new Set(values);
+    const current = triSel[key];
+    if (current.size === values.length) {
+      triSel[key] = new Set([id]);
+    } else if (current.size === 1 && current.has(id)) {
+      triSel[key] = new Set(values);
+    } else if (current.has(id)) {
+      current.delete(id);
+    } else {
+      current.add(id);
+    }
+    if (el && el._triApply) el._triApply();
+    renderAll();
   }
 
   function syncTriLevelUI() {

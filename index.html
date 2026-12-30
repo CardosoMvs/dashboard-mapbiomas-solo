@@ -314,14 +314,7 @@
           <option value="class" disabled>Classe textural (13 classes) · em preparação</option>
         </select>
       </div>
-      <div class="field">
-        <label for="ctMetric">Barras por</label>
-        <select id="ctMetric">
-          <option value="area" selected>Área (Mha)</option>
-          <option value="stock">Massa de COS (Gt)</option>
-        </select>
-      </div>
-      <div class="hint" id="ctSample">Amostra inicial de 1 tile por UF.</div>
+      <div class="hint">Recorte territorial: Brasil. Análises por UF, bioma e município exigem uma nova agregação da textura.</div>
     </div>
     <div class="card">
       <div class="side-title">Classes no mapa de calor</div>
@@ -392,9 +385,9 @@
     <div class="grid">
       <section class="card span2">
         <div class="card-head">
-          <div><h2 id="ctHeatTitle">Estoque de Carbono Orgânico médio por uso e grupo textural</h2><p id="ctHeatSub">Cor = estoque de carbono orgânico médio (t/ha). Linhas: classes de uso e cobertura; colunas: grupos texturais.</p></div>
+          <div><h2>Evolução do estoque médio por textura</h2><p id="ctLineSub">Estoque de carbono orgânico médio por grupo textural, 1985 a 2025.</p></div>
         </div>
-        <div class="chart tall" id="ctHeat"></div>
+        <div class="chart medium" id="ctLine"></div>
       </section>
 
       <section class="card">
@@ -406,11 +399,35 @@
 
       <section class="card">
         <div class="card-head">
-          <div><h2 id="ctTableTitle">Resumo por grupo textural</h2><p>Área, estoque médio e massa de COS no recorte.</p></div>
+          <div><h2 id="ctBarMassTitle">Massa de COS por textura e uso</h2><p id="ctBarMassSub">Gt de massa de COS por grupo textural, empilhadas pelas principais classes de uso.</p></div>
         </div>
-        <div class="table-wrap" style="max-height:420px">
-          <table class="px-table" id="ctTable"></table>
+        <div class="chart medium" id="ctBarsMass"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div><h2>Área, estoque médio e massa</h2><p>Cada textura posicionada por área, estoque de COS e massa total.</p></div>
         </div>
+        <div class="chart medium" id="ctScatter"></div>
+      </section>
+
+      <section class="card span2">
+        <div class="card-head">
+          <div><h2>Composição textural de cada uso</h2><p id="ctMixSub">Participação das texturas na área de cada classe de uso e cobertura.</p></div>
+        </div>
+        <div class="chart medium" id="ctMix"></div>
+      </section>
+
+      <section class="card span2">
+        <div class="card-head">
+          <div><h2>Mudança da massa de COS por textura</h2><p id="ctChangeSub">Variação da massa de COS (Gt) entre os anos escolhidos.</p></div>
+          <div class="tex-comp-controls">
+            <label>Ano A<select id="ctChangeA" class="px-select-inline"></select></label>
+            <label>Ano B<select id="ctChangeB" class="px-select-inline"></select></label>
+          </div>
+        </div>
+        <div class="chart medium" id="ctChange"></div>
+        <div class="ct-share-insight" id="ctChangeInsight"></div>
       </section>
 
       <section class="card span2">
@@ -423,12 +440,18 @@
 
       <section class="card span2">
         <div class="card-head">
-          <div><h2>Variação do estoque médio: 1985 e 2025</h2><p id="ctTrendSub">Estoque médio de carbono orgânico por textura nos dois anos de referência.</p></div>
+          <div><h2 id="ctHeatTitle">Estoque de Carbono Orgânico médio por uso e grupo textural</h2><p id="ctHeatSub">Cor = estoque de carbono orgânico médio (t/ha). Linhas: classes de uso e cobertura; colunas: grupos texturais.</p></div>
         </div>
-        <div class="chart medium" id="ctTrend"></div>
+        <div class="chart tall" id="ctHeat"></div>
       </section>
 
-      <section class="card span2">
+      <section class="card span2" id="ctTableCard">
+        <div class="card-head">
+          <div><h2 id="ctTableTitle">Resumo por grupo textural</h2><p>Área, estoque médio, massa e mudança entre os anos escolhidos.</p></div>
+        </div>
+        <div class="table-wrap" id="ctTableWrap">
+          <table class="px-table" id="ctTable"></table>
+        </div>
         <div class="note" id="ctNote"></div>
       </section>
     </div>
