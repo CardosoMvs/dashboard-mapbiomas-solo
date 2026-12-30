@@ -130,6 +130,8 @@
     chartsReady: false,
     chartsYear: 2025,
     usoSelected: null,
+    texCompUses: null,
+    texGroups: null,
     samplesAllYears: true,
     chartMap: {},
   };
@@ -1244,6 +1246,28 @@
     return Number(v).toLocaleString("pt-BR");
   }
 
+  function fmtMha(v) {
+    const n = Number(v);
+    if (v == null || !isFinite(n)) return "";
+    const a = Math.abs(n);
+    if (a >= 1) return fmtInt(Math.round(n)) + " Mha";
+    if (a === 0) return "0 Mha";
+    let digits = 1;
+    while (digits < 4 && Number(n.toFixed(digits)) === 0) digits += 1;
+    return n.toLocaleString("pt-BR", {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }) + " Mha";
+  }
+
+  function contrastColor(value) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(value || ""));
+    if (!m) return "#ffffff";
+    const n = parseInt(m[1], 16);
+    const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.58 ? "#111111" : "#ffffff";
+  }
+
   function brasilGraphic(brazilValue, totalValue, fontSize, fontFamily) {
     const style = {
       text: "Brasil: " + brazilValue + "\nTotal: " + totalValue,
@@ -1574,14 +1598,14 @@
       }],
       series: [{
         type: "pie",
-        radius: ["38%", "62%"],
+        radius: ["29%", "62%"],
         center: ["50%", "50%"],
         avoidLabelOverlap: true,
-        itemStyle: { borderColor: "#ffffff", borderWidth: 1 },
+        itemStyle: { borderColor: "#ffffff", borderWidth: 1, borderJoin: "round" },
         label: {
           color: "#545454", fontSize: 15, lineHeight: 14,
           position: "outside", fontFamily: MONTSERRAT_FONT, fontWeight: "bold",
-          formatter: (p) => fmt1(p.percent) + "%\n" + fmtInt(Math.round(p.value)) + " Mha",
+          formatter: (p) => fmt1(p.percent) + "%\n" + fmtMha(p.value),
         },
         labelLine: { length: 20, length2: 20 },
         labelLayout: { hideOverlap: true },
@@ -1731,6 +1755,471 @@
     };
   }
 
+  function textureAreaOption(TA) {
+    const totals = new Map();
+    (TA.rows || []).forEach((r) => totals.set(Number(r.tg), (totals.get(Number(r.tg)) || 0) + Number(r.area_ha || 0)));
+    const groups = (TA.texture_groups || []).filter((g) => (totals.get(Number(g.id)) || 0) > 0);
+    const total = groups.reduce((a, g) => a + (totals.get(Number(g.id)) || 0), 0);
+    const data = groups
+      .filter((g) => total > 0)
+      .map((g) => {
+        const value = (totals.get(Number(g.id)) || 0) / 1e6;
+        const pct = total ? (100 * (totals.get(Number(g.id)) || 0)) / total : 0;
+        if (pct >= 3) {
+          return {
+            name: g.label,
+            value,
+            itemStyle: { color: g.color },
+            label: { show: true, position: "inside" },
+            labelLine: { show: false },
+          };
+        }
+        return {
+          name: g.label,
+          value,
+          itemStyle: { color: g.color },
+          label: { show: true, position: "outside" },
+          labelLine: {
+            show: true,
+            length: /siltosa/i.test(g.label) ? 14 : 20,
+            length2: /siltosa/i.test(g.label) ? 7 : 10,
+            lineStyle: { color: "#777777", width: 1 },
+          },
+          emphasis: { label: { show: true, position: "outside" } },
+        };
+      });
+    return {
+      textStyle: { fontFamily: MONTSERRAT_FONT, fontSize: 16 },
+      tooltip: {
+        trigger: "item",
+        formatter: (p) => p.name + ": " + fmtMha(p.value) + " (" + fmt1(p.percent) + "%)",
+      },
+      series: [{
+        type: "pie",
+        radius: ["29%", "62%"],
+        center: ["50%", "50%"],
+        avoidLabelOverlap: true,
+        itemStyle: { borderColor: "#ffffff", borderWidth: 1, borderJoin: "round" },
+        label: {
+          color: "#545454",
+          fontSize: 18,
+          lineHeight: 20,
+          position: "outside",
+          fontFamily: MONTSERRAT_FONT,
+          fontWeight: "bold",
+          formatter: (p) => fmt1(p.percent) + "%\n" + fmtMha(p.value),
+        },
+        labelLine: { show: true, length: 10, length2: 10, lineStyle: { color: "#777777", width: 1 } },
+        labelLayout: { hideOverlap: true },
+        data,
+      }],
+      graphic: [{
+        type: "text",
+        left: "center",
+        top: "center",
+        style: {
+          text: "Área total\n" + fmtInt(Math.round(total / 1e6)) + " Mha",
+          textAlign: "center",
+          fontSize: 18,
+          fontWeight: 600,
+          fontFamily: MONTSERRAT_FONT,
+          fill: "#444444",
+          lineHeight: 16,
+        },
+      }],
+    };
+  }
+
+  function initTexGroupPicker(TA, onChange) {
+    const el = document.getElementById("texGroupList");
+    if (!el) return;
+    const all = (TA.texture_groups || []).filter((g) => (TA.rows || []).some((r) => Number(r.tg) === Number(g.id)));
+    if (!state.texGroups) state.texGroups = new Set(all.map((g) => Number(g.id)));
+    const render = () => {
+      el.innerHTML = all.map((g) => (
+        '<label class="uso-classes-item"><input type="checkbox" data-texgroup="' + g.id + '"' +
+        (state.texGroups.has(Number(g.id)) ? " checked" : "") + '><span class="sw" style="background:' + g.color + '"></span><span>' + g.label + "</span></label>"
+      )).join("");
+      const count = document.getElementById("texGroupCount");
+      if (count) count.textContent = String(state.texGroups.size);
+    };
+    const update = () => {
+      render();
+      if (onChange) onChange();
+    };
+    if (!el.dataset.bound) {
+      el.dataset.bound = "1";
+      el.addEventListener("change", (event) => {
+        const cb = event.target.closest("input[data-texgroup]");
+        if (!cb) return;
+        const id = Number(cb.dataset.texgroup);
+        if (cb.checked) state.texGroups.add(id);
+        else state.texGroups.delete(id);
+        const count = document.getElementById("texGroupCount");
+        if (count) count.textContent = String(state.texGroups.size);
+        if (onChange) onChange();
+      });
+    }
+    const allBtn = document.getElementById("texGroupAll");
+    if (allBtn) allBtn.addEventListener("click", () => {
+      state.texGroups = new Set(all.map((g) => Number(g.id)));
+      update();
+    });
+    const noneBtn = document.getElementById("texGroupNone");
+    if (noneBtn) noneBtn.addEventListener("click", () => {
+      state.texGroups = new Set();
+      update();
+    });
+    render();
+  }
+
+  function textureBiomesOption(TA, selectedGroups) {
+    const biom = new Map(((window.DASH_DATA && window.DASH_DATA.meta && window.DASH_DATA.meta.biomas) || []).map((b) => [Number(b.v), b.nome]));
+    const groups = (TA.texture_groups || []).filter((g) => !selectedGroups || selectedGroups.has(Number(g.id)));
+    const rows = TA.rows || [];
+    const biomeOrder = [1, 2, 3, 4, 5, 6].filter((bm) => rows.some((r) => Number(r.bm) === bm));
+    const totals = new Map();
+    const by = new Map();
+    rows.forEach((r) => {
+      const bm = Number(r.bm);
+      const tg = Number(r.tg);
+      if (!biomeOrder.includes(bm)) return;
+      const area = Number(r.area_ha || 0);
+      totals.set(bm, (totals.get(bm) || 0) + area);
+      const k = bm + "|" + tg;
+      by.set(k, (by.get(k) || 0) + area);
+    });
+    const tgList = groups.filter((g) => biomeOrder.some((bm) => {
+      const area = by.get(bm + "|" + Number(g.id)) || 0;
+      const total = totals.get(bm) || 0;
+      return total > 0 && (100 * area) / total >= 1;
+    }));
+    const series = tgList.map((g) => ({
+      name: g.label,
+      type: "bar",
+      stack: "total",
+      barWidth: "85%",
+      barCategoryGap: "0%",
+      itemStyle: { color: g.color, borderRadius: 2 },
+      label: {
+        show: true,
+        position: "inside",
+        fontSize: 21,
+        fontWeight: 700,
+        fontFamily: MONTSERRAT_FONT,
+        color: contrastColor(g.color),
+        formatter: (p) => (
+          p.data && p.data.pct != null && p.data.pct >= 1
+            ? fmt1(p.data.pct) + "% (" + fmtMha(p.data.mha) + ")"
+            : ""
+        ),
+      },
+      data: biomeOrder.map((bm) => {
+        const area = by.get(bm + "|" + Number(g.id)) || 0;
+        const total = totals.get(bm) || 0;
+        const pct = total ? (100 * area) / total : 0;
+        return { value: pct >= 1 ? pct : null, pct, mha: area / 1e6 };
+      }),
+    }));
+    const sub = document.getElementById("texBiomesSub");
+    if (sub) {
+      const all = (TA.texture_groups || []).filter((g) => (TA.rows || []).some((r) => Number(r.tg) === Number(g.id)));
+      sub.textContent = "Percentual da área de cada bioma por classe textural, 2025." +
+        (selectedGroups && selectedGroups.size < all.length ? " Percentual relativo às classes selecionadas." : "");
+    }
+    return {
+      textStyle: { fontFamily: MONTSERRAT_FONT, fontSize: 28 },
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        formatter: (ps) => {
+          const i = ps && ps[0] ? ps[0].dataIndex : 0;
+          const bm = biomeOrder[i];
+          return "<b>" + (biom.get(bm) || "Bioma " + bm) + "</b><br>" +
+            ps.filter((p) => p.data && p.data.pct != null && p.data.pct >= 1)
+              .map((p) => p.marker + p.seriesName + ": " + fmt1(p.data.pct) + "% · " + fmtMha(p.data.mha))
+              .join("<br>");
+        },
+      },
+      legend: {
+        top: 4,
+        textStyle: { fontSize: 28, color: "#555555", fontFamily: MONTSERRAT_FONT },
+        pageTextStyle: { fontSize: 28, color: "#666666" },
+        icon: "roundRect",
+        itemWidth: 14,
+        itemHeight: 10,
+      },
+      grid: { left: 80, right: 40, top: 80, bottom: 140, containLabel: true },
+      xAxis: {
+        type: "category",
+        data: biomeOrder.map((bm) => "(" + bm + ") " + (biom.get(bm) || "Bioma " + bm)),
+        axisLabel: {
+          fontSize: 28,
+          fontWeight: 700,
+          fontFamily: MONTSERRAT_FONT,
+          interval: 0,
+          rotate: 0,
+          width: 220,
+          overflow: "break",
+          lineHeight: 34,
+        },
+        axisTick: { show: false },
+      },
+      yAxis: {
+        type: "value",
+        max: 100,
+        axisLabel: { fontSize: 28, fontFamily: MONTSERRAT_FONT, formatter: "{value}%" },
+        splitLine: { lineStyle: { color: "#eeeeee" } },
+      },
+      series,
+    };
+  }
+
+  function texCompUseCodes(C) {
+    const usos = new Map(((window.DASH_DATA && window.DASH_DATA.meta && window.DASH_DATA.meta.usos) || []).map((u) => [Number(u.cod), u]));
+    const totals = new Map();
+    (C.rows || []).forEach((r) => {
+      if (Number(r.uso) > 0) totals.set(Number(r.uso), (totals.get(Number(r.uso)) || 0) + Number(r.area_ha || 0));
+    });
+    return [...totals.keys()].sort((a, b) => (totals.get(b) || 0) - (totals.get(a) || 0)).map((code) => ({
+      code,
+      name: (usos.get(code) && usos.get(code).nome) || "Classe " + code,
+      color: (usos.get(code) && usos.get(code).cor) || "#999999",
+      area: totals.get(code) || 0,
+    }));
+  }
+
+  function initTexCompUses(C, onChange) {
+    const el = document.getElementById("texCompUsesList");
+    if (!el) return;
+    const all = texCompUseCodes(C);
+    if (!state.texCompUses) {
+      state.texCompUses = new Set(all.slice(0, 8).map((u) => u.code));
+    }
+    const render = () => {
+      el.innerHTML = all.map((u) => (
+        '<label class="uso-classes-item"><input type="checkbox" data-texuse="' + u.code + '"' +
+        (state.texCompUses.has(u.code) ? " checked" : "") + '><span class="sw" style="background:' + u.color + '"></span><span>' + u.name + "</span></label>"
+      )).join("");
+      const count = document.getElementById("texCompUsesCount");
+      if (count) count.textContent = String(state.texCompUses.size);
+    };
+    const update = () => {
+      render();
+      if (onChange) onChange();
+    };
+    if (!el.dataset.bound) {
+      el.dataset.bound = "1";
+      el.addEventListener("change", (event) => {
+        const cb = event.target.closest("input[data-texuse]");
+        if (!cb) return;
+        const code = Number(cb.dataset.texuse);
+        if (cb.checked) state.texCompUses.add(code);
+        else state.texCompUses.delete(code);
+        const count = document.getElementById("texCompUsesCount");
+        if (count) count.textContent = String(state.texCompUses.size);
+        if (onChange) onChange();
+      });
+    }
+    const top = document.getElementById("texCompUsesTop");
+    if (top) top.addEventListener("click", () => {
+      state.texCompUses = new Set(all.slice(0, 8).map((u) => u.code));
+      update();
+    });
+    const allBtn = document.getElementById("texCompUsesAll");
+    if (allBtn) allBtn.addEventListener("click", () => {
+      state.texCompUses = new Set(all.map((u) => u.code));
+      update();
+    });
+    render();
+  }
+
+  function textureUseOption(C, yearA, yearB, selectedUses) {
+    const usos = new Map(((window.DASH_DATA && window.DASH_DATA.meta && window.DASH_DATA.meta.usos) || []).map((u) => [Number(u.cod), u]));
+    const groups = (C.texture_groups || []);
+    const years = [Number(yearA), Number(yearB)];
+    const rows = (C.rows || []).filter((r) => r.tg > 0 && years.includes(Number(r.ano)) && r.uso > 0);
+    const groupPresent = groups.filter((g) => rows.some((r) => Number(r.tg) === Number(g.id)));
+    const totalUse = new Map();
+    rows.forEach((r) => totalUse.set(Number(r.uso), (totalUse.get(Number(r.uso)) || 0) + Number(r.area_ha || 0)));
+    const topUses = [...totalUse.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([u]) => u);
+    const selected = selectedUses || new Set(topUses);
+    const topSet = new Set([...selected].map(Number).filter((u) => totalUse.has(u)));
+    const categories = [];
+    const values = [];
+    groupPresent.forEach((g) => {
+      years.forEach((year) => {
+        const parts = new Map();
+        rows.forEach((r) => {
+          if (Number(r.tg) !== Number(g.id) || Number(r.ano) !== year) return;
+          const u = topSet.has(Number(r.uso)) ? Number(r.uso) : -1;
+          parts.set(u, (parts.get(u) || 0) + Number(r.area_ha || 0));
+        });
+        const total = [...parts.values()].reduce((a, v) => a + v, 0);
+        categories.push(g.label + " " + year);
+        values.push({ g, year, parts, total });
+      });
+    });
+    const useName = (u) => u === -1 ? "Outros" : ((usos.get(u) && usos.get(u).nome) || "Classe " + u);
+    const useColor = (u) => u === -1 ? "#b8b8b8" : ((usos.get(u) && usos.get(u).cor) || "#999999");
+    const useOrder = new Map(((window.DASH_DATA && window.DASH_DATA.meta && window.DASH_DATA.meta.usos) || []).map((u, i) => [Number(u.cod), i]));
+    const names = [...topSet].sort((a, b) => (useOrder.get(a) ?? 9999) - (useOrder.get(b) ?? 9999))
+      .concat(values.some((v) => (v.parts.get(-1) || 0) > 0) ? [-1] : []);
+    const series = names.map((u) => ({
+      name: useName(u),
+      type: "bar",
+      stack: "total",
+      barMaxWidth: 58,
+      itemStyle: { color: useColor(u) },
+      label: {
+        show: true,
+        position: "inside",
+        fontSize: 10,
+        fontWeight: 700,
+        fontFamily: MONTSERRAT_FONT,
+        color: contrastColor(useColor(u)),
+        formatter: (p) => (p.data.pct >= 4 ? fmt1(p.data.pct) + "%\n(" + fmtMha(p.data.mha) + ")" : ""),
+      },
+      data: values.map((v) => {
+        const area = v.parts.get(u) || 0;
+        const pct = v.total ? (100 * area) / v.total : 0;
+        return { value: pct, pct, mha: area / 1e6 };
+      }),
+    }));
+    return {
+      textStyle: { fontFamily: MONTSERRAT_FONT },
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        formatter: (ps) => {
+          const i = ps && ps[0] ? ps[0].dataIndex : 0;
+          const v = values[i];
+          if (!v) return "";
+          return "<b>" + v.g.label + " · " + v.year + "</b><br>" +
+            ps.filter((p) => p.data && p.data.pct > 0).map((p) => p.marker + p.seriesName + ": " + fmt1(p.data.pct) + "% · " + fmtMha(p.data.mha)).join("<br>");
+        },
+      },
+      legend: {
+        type: "scroll",
+        bottom: 0,
+        textStyle: { fontSize: 11, fontFamily: MONTSERRAT_FONT, color: "#555555" },
+        pageTextStyle: { color: "#666666" },
+        icon: "roundRect",
+        itemWidth: 13,
+        itemHeight: 9,
+      },
+      grid: { left: 56, right: 22, top: 26, bottom: 70, containLabel: true },
+      xAxis: {
+        type: "category",
+        data: categories,
+        axisLabel: { fontSize: 10, fontFamily: MONTSERRAT_FONT, interval: 0, rotate: 0, width: 100, overflow: "truncate" },
+        axisTick: { show: false },
+      },
+      yAxis: {
+        type: "value",
+        max: 100,
+        axisLabel: { fontSize: 11, fontFamily: MONTSERRAT_FONT, formatter: "{value}%" },
+        splitLine: { lineStyle: { color: "#eeeeee" } },
+      },
+      series,
+    };
+  }
+
+  const TEX_USE_GROUPS = [
+    { id: "native", label: "Vegetação nativa", color: "#1f8d49", codes: [3, 4, 5, 6, 7, 11, 12, 32, 49, 50, 77, 84] },
+    { id: "pasture", label: "Pastagem", color: "#edde8e", codes: [15] },
+    { id: "agri", label: "Agricultura", color: "#e974ed", codes: [18, 19, 20, 35, 36, 39, 40, 41, 46, 47, 48, 62] },
+    { id: "mosaic", label: "Mosaico de usos", color: "#ffefc3", codes: [21] },
+    { id: "silvi", label: "Silvicultura", color: "#7a5900", codes: [9] },
+    { id: "nonveg", label: "Área não vegetada", color: "#d4271e", codes: [23, 24, 25, 29, 30, 31, 33, 75, 91] },
+  ];
+
+  function textureGroupedUseOption(C, yearA, yearB) {
+    const defs = TEX_USE_GROUPS;
+    const groupOf = new Map();
+    defs.forEach((g) => g.codes.forEach((code) => groupOf.set(code, g.id)));
+    const years = [Number(yearA), Number(yearB)];
+    const rows = (C.rows || []).filter((r) => r.tg > 0 && years.includes(Number(r.ano)) && r.uso > 0);
+    const groups = (C.texture_groups || []).filter((g) => rows.some((r) => Number(r.tg) === Number(g.id)));
+    const values = [];
+    const categories = [];
+    groups.forEach((g) => {
+      years.forEach((year) => {
+        const parts = new Map();
+        rows.forEach((r) => {
+          if (Number(r.tg) !== Number(g.id) || Number(r.ano) !== year) return;
+          const gid = groupOf.get(Number(r.uso)) || "other";
+          parts.set(gid, (parts.get(gid) || 0) + Number(r.area_ha || 0));
+        });
+        const total = [...parts.values()].reduce((a, v) => a + v, 0);
+        categories.push(g.label + " " + year);
+        values.push({ g, year, parts, total });
+      });
+    });
+    const used = defs.filter((d) => values.some((v) => (v.parts.get(d.id) || 0) > 0));
+    if (values.some((v) => (v.parts.get("other") || 0) > 0)) {
+      used.push({ id: "other", label: "Outros", color: "#b8b8b8" });
+    }
+    const series = used.map((d) => ({
+      name: d.label,
+      type: "bar",
+      stack: "total",
+      barMaxWidth: 58,
+      itemStyle: { color: d.color },
+      label: {
+        show: true,
+        position: "inside",
+        fontSize: 10,
+        fontWeight: 700,
+        fontFamily: MONTSERRAT_FONT,
+        color: contrastColor(d.color),
+        formatter: (p) => (p.data.pct >= 4 ? fmt1(p.data.pct) + "%\n(" + fmtMha(p.data.mha) + ")" : ""),
+      },
+      data: values.map((v) => {
+        const area = v.parts.get(d.id) || 0;
+        const pct = v.total ? (100 * area) / v.total : 0;
+        return { value: pct, pct, mha: area / 1e6 };
+      }),
+    }));
+    return {
+      textStyle: { fontFamily: MONTSERRAT_FONT },
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        formatter: (ps) => {
+          const i = ps && ps[0] ? ps[0].dataIndex : 0;
+          const v = values[i];
+          if (!v) return "";
+          return "<b>" + v.g.label + " · " + v.year + "</b><br>" +
+            ps.filter((p) => p.data && p.data.pct > 0).map((p) => p.marker + p.seriesName + ": " + fmt1(p.data.pct) + "% · " + fmtMha(p.data.mha)).join("<br>");
+        },
+      },
+      legend: {
+        type: "scroll",
+        bottom: 0,
+        textStyle: { fontSize: 11, fontFamily: MONTSERRAT_FONT, color: "#555555" },
+        pageTextStyle: { color: "#666666" },
+        icon: "roundRect",
+        itemWidth: 13,
+        itemHeight: 9,
+      },
+      grid: { left: 56, right: 22, top: 26, bottom: 70, containLabel: true },
+      xAxis: {
+        type: "category",
+        data: categories,
+        axisLabel: { fontSize: 10, fontFamily: MONTSERRAT_FONT, interval: 0, rotate: 0, width: 100, overflow: "truncate" },
+        axisTick: { show: false },
+      },
+      yAxis: {
+        type: "value",
+        max: 100,
+        axisLabel: { fontSize: 11, fontFamily: MONTSERRAT_FONT, formatter: "{value}%" },
+        splitLine: { lineStyle: { color: "#eeeeee" } },
+      },
+      series,
+    };
+  }
+
   const CHART_IDS = {
     uso: "chartUso",
     uso_grandes: "chartGrandes",
@@ -1739,6 +2228,10 @@
     biomas_media: "chartBiomasMedia",
     biomas_massa: "chartBiomasMassa",
     amostras: "chartAmostras",
+    tex_area: "chartTexArea",
+    tex_biomes: "chartTexBiomas",
+    tex_comp: "chartTexComp",
+    tex_grouped: "chartTexGrouped",
   };
 
   function csvField(v) {
@@ -1823,6 +2316,133 @@
         rows: [["bioma", "Gt"]].concat(B.labels.map((l, i) => [l, csvNum(B.massas_gt[i])])),
       };
     }
+    if (key === "tex_area") {
+      const TA = window.TEXTURE_AREA_DATA;
+      const header = [["classe_textural", "area_mha", "percentual"]];
+      if (!TA) return { name: "graficos-area-textura-2025", rows: header };
+      const rows = TA.rows || [];
+      const total = rows.reduce((a, r) => a + Number(r.area_ha || 0), 0);
+      const areas = new Map();
+      rows.forEach((r) => areas.set(Number(r.tg), (areas.get(Number(r.tg)) || 0) + Number(r.area_ha || 0)));
+      const data = (TA.texture_groups || [])
+        .filter((g) => (areas.get(Number(g.id)) || 0) > 0)
+        .map((g) => {
+          const area = areas.get(Number(g.id)) || 0;
+          return [g.label, csvNum(area / 1e6), csvNum(total ? (100 * area) / total : 0)];
+        });
+      return { name: "graficos-area-textura-2025", rows: header.concat(data) };
+    }
+
+    if (key === "tex_biomes") {
+      const TA = window.TEXTURE_AREA_DATA;
+      const header = [["bioma", "classe_textural", "area_mha", "percentual"]];
+      if (!TA) return { name: "graficos-biomas-textura-2025", rows: header };
+      const biom = new Map(((window.DASH_DATA && window.DASH_DATA.meta && window.DASH_DATA.meta.biomas) || []).map((b) => [Number(b.v), b.nome]));
+      const rows = TA.rows || [];
+      const selected = state.texGroups || new Set((TA.texture_groups || []).map((g) => Number(g.id)));
+      const biomeOrder = [1, 2, 3, 4, 5, 6].filter((bm) => rows.some((r) => Number(r.bm) === bm));
+      const totals = new Map();
+      const areas = new Map();
+      rows.forEach((r) => {
+        const bm = Number(r.bm);
+        const tg = Number(r.tg);
+        const area = Number(r.area_ha || 0);
+        totals.set(bm, (totals.get(bm) || 0) + area);
+        areas.set(bm + "|" + tg, (areas.get(bm + "|" + tg) || 0) + area);
+      });
+      const data = [];
+      biomeOrder.forEach((bm) => {
+        const total = totals.get(bm) || 0;
+        (TA.texture_groups || []).forEach((g) => {
+          const tg = Number(g.id);
+          if (!selected.has(tg)) return;
+          const area = areas.get(bm + "|" + tg) || 0;
+          if (area <= 0) return;
+          data.push([
+            biom.get(bm) || "Bioma " + bm,
+            g.label,
+            csvNum(area / 1e6),
+            csvNum(total ? (100 * area) / total : 0),
+          ]);
+        });
+      });
+      return { name: "graficos-biomas-textura-2025", rows: header.concat(data) };
+    }
+
+    if (key === "tex_comp") {
+      const C = window.COS_TEXTURE_DATA;
+      const yearA = (document.getElementById("texCompYearA") || {}).value || "1985";
+      const yearB = (document.getElementById("texCompYearB") || {}).value || "2025";
+      const header = [["ano", "classe_textural", "classe_uso", "area_mha", "percentual"]];
+      if (!C) return { name: "graficos-uso-textura-" + yearA + "-" + yearB, rows: header };
+      const usos = new Map(((window.DASH_DATA && window.DASH_DATA.meta && window.DASH_DATA.meta.usos) || []).map((u) => [Number(u.cod), u]));
+      const years = [Number(yearA), Number(yearB)];
+      const rows = (C.rows || []).filter((r) => r.tg > 0 && years.includes(Number(r.ano)) && r.uso > 0);
+      const totalUse = new Map();
+      rows.forEach((r) => totalUse.set(Number(r.uso), (totalUse.get(Number(r.uso)) || 0) + Number(r.area_ha || 0)));
+      const topUses = [...totalUse.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([u]) => u);
+      const selected = state.texCompUses || new Set(topUses);
+      const topSet = new Set([...selected].map(Number).filter((u) => totalUse.has(u)));
+      const groupPresent = (C.texture_groups || []).filter((g) => rows.some((r) => Number(r.tg) === Number(g.id)));
+      const useName = (u) => u === -1 ? "Outros" : ((usos.get(u) && usos.get(u).nome) || "Classe " + u);
+      const useOrder = new Map(((window.DASH_DATA && window.DASH_DATA.meta && window.DASH_DATA.meta.usos) || []).map((u, i) => [Number(u.cod), i]));
+      const data = [];
+      groupPresent.forEach((g) => {
+        years.forEach((year) => {
+          const parts = new Map();
+          rows.forEach((r) => {
+            if (Number(r.tg) !== Number(g.id) || Number(r.ano) !== year) return;
+            const u = topSet.has(Number(r.uso)) ? Number(r.uso) : -1;
+            parts.set(u, (parts.get(u) || 0) + Number(r.area_ha || 0));
+          });
+          const total = [...parts.values()].reduce((a, v) => a + v, 0);
+          const names = [...topSet].sort((a, b) => (useOrder.get(a) ?? 9999) - (useOrder.get(b) ?? 9999))
+            .concat((parts.get(-1) || 0) > 0 ? [-1] : []);
+          names.forEach((u) => {
+            const area = parts.get(u) || 0;
+            if (area <= 0) return;
+            data.push([year, g.label, useName(u), csvNum(area / 1e6), csvNum(total ? (100 * area) / total : 0)]);
+          });
+        });
+      });
+      return { name: "graficos-uso-textura-" + yearA + "-" + yearB, rows: header.concat(data) };
+    }
+
+    if (key === "tex_grouped") {
+      const C = window.COS_TEXTURE_DATA;
+      const yearA = (document.getElementById("texGroupedYearA") || {}).value || "1985";
+      const yearB = (document.getElementById("texGroupedYearB") || {}).value || "2025";
+      const header = [["ano", "classe_textural", "classe_uso_agrupada", "area_mha", "percentual"]];
+      if (!C) return { name: "graficos-uso-agrupado-textura-" + yearA + "-" + yearB, rows: header };
+      const groupOf = new Map();
+      TEX_USE_GROUPS.forEach((g) => g.codes.forEach((code) => groupOf.set(code, g.id)));
+      const years = [Number(yearA), Number(yearB)];
+      const rows = (C.rows || []).filter((r) => r.tg > 0 && years.includes(Number(r.ano)) && r.uso > 0);
+      const groups = (C.texture_groups || []).filter((g) => rows.some((r) => Number(r.tg) === Number(g.id)));
+      const data = [];
+      groups.forEach((g) => {
+        years.forEach((year) => {
+          const parts = new Map();
+          rows.forEach((r) => {
+            if (Number(r.tg) !== Number(g.id) || Number(r.ano) !== year) return;
+            const gid = groupOf.get(Number(r.uso)) || "other";
+            parts.set(gid, (parts.get(gid) || 0) + Number(r.area_ha || 0));
+          });
+          const total = [...parts.values()].reduce((a, v) => a + v, 0);
+          TEX_USE_GROUPS.forEach((d) => {
+            const area = parts.get(d.id) || 0;
+            if (area <= 0) return;
+            data.push([year, g.label, d.label, csvNum(area / 1e6), csvNum(total ? (100 * area) / total : 0)]);
+          });
+          const other = parts.get("other") || 0;
+          if (other > 0) {
+            data.push([year, g.label, "Outros", csvNum(other / 1e6), csvNum(total ? (100 * other) / total : 0)]);
+          }
+        });
+      });
+      return { name: "graficos-uso-agrupado-textura-" + yearA + "-" + yearB, rows: header.concat(data) };
+    }
+
     const labels = D.biomas.labels;
     const per = D.biomas.amostras_por_ano;
     const totals = {
@@ -1982,7 +2602,12 @@
     }
     if (!state.usoSelected) initUsoSelection(D);
     buildUsoClassesPicker(D);
+    const TA = window.TEXTURE_AREA_DATA;
+    document.getElementById("cardTexArea")?.toggleAttribute("hidden", !TA);
+    document.getElementById("cardTexBiomes")?.toggleAttribute("hidden", !TA);
     state.chartMap = {
+      texArea: TA ? mk("chartTexArea", textureAreaOption(TA)) : null,
+      texBiomas: TA ? mk("chartTexBiomas", textureBiomesOption(TA)) : null,
       uso: mk("chartUso", usoOption(D, state.chartsYear)),
       grandes: mk("chartGrandes", grandesOption(D, state.chartsYear)),
       agricultura: mk("chartAgricultura", agriculturaOption(D, state.chartsYear)),
@@ -1991,6 +2616,59 @@
       biomasMassa: mk("chartBiomasMassa", biomasMassaOption(D, state.chartsYear)),
       amostras: mk("chartAmostras", amostrasOption(D, state.chartsYear, true)),
     };
+    if (TA) {
+      initTexGroupPicker(TA, () => {
+        if (state.chartMap.texBiomas) state.chartMap.texBiomas.setOption(textureBiomesOption(TA, state.texGroups), true);
+      });
+    }
+    const C = window.COS_TEXTURE_DATA;
+    const texA = document.getElementById("texCompYearA");
+    const texB = document.getElementById("texCompYearB");
+    if (C && texA && texB) {
+      const years = C.meta.anos || [];
+      [texA, texB].forEach((sel) => {
+        sel.innerHTML = "";
+        years.forEach((y) => sel.add(new Option(String(y), String(y))));
+      });
+      texA.value = years.includes(1985) ? "1985" : String(years[0]);
+      texB.value = years.includes(2025) ? "2025" : String(years[years.length - 1]);
+      const rerender = () => {
+        if (state.chartMap.texComp) state.chartMap.texComp.setOption(textureUseOption(C, texA.value, texB.value, state.texCompUses), true);
+      };
+      initTexCompUses(C, rerender);
+      state.chartMap.texComp = mk("chartTexComp", textureUseOption(C, texA.value, texB.value, state.texCompUses));
+      texA.addEventListener("change", rerender);
+      texB.addEventListener("change", rerender);
+      const legend = document.getElementById("texCompLegend");
+      if (legend) {
+        legend.innerHTML = (C.texture_groups || [])
+          .filter((g) => (C.rows || []).some((r) => Number(r.tg) === Number(g.id) && (Number(r.ano) === Number(texA.value) || Number(r.ano) === Number(texB.value))))
+          .map((g) => '<span><i style="background:' + g.color + '"></i>' + g.label + "</span>")
+          .join("");
+      }
+    }
+    const gA = document.getElementById("texGroupedYearA");
+    const gB = document.getElementById("texGroupedYearB");
+    if (C && gA && gB) {
+      const years = C.meta.anos || [];
+      [gA, gB].forEach((sel) => {
+        sel.innerHTML = "";
+        years.forEach((y) => sel.add(new Option(String(y), String(y))));
+      });
+      gA.value = years.includes(1985) ? "1985" : String(years[0]);
+      gB.value = years.includes(2025) ? "2025" : String(years[years.length - 1]);
+      state.chartMap.texGrouped = mk("chartTexGrouped", textureGroupedUseOption(C, gA.value, gB.value));
+      const rerender = () => state.chartMap.texGrouped && state.chartMap.texGrouped.setOption(textureGroupedUseOption(C, gA.value, gB.value), true);
+      gA.addEventListener("change", rerender);
+      gB.addEventListener("change", rerender);
+      const legend = document.getElementById("texGroupedLegend");
+      if (legend) {
+        legend.innerHTML = (C.texture_groups || [])
+          .filter((g) => (C.rows || []).some((r) => Number(r.tg) === Number(g.id) && (Number(r.ano) === Number(gA.value) || Number(r.ano) === Number(gB.value))))
+          .map((g) => '<span><i style="background:' + g.color + '"></i>' + g.label + "</span>")
+          .join("");
+      }
+    }
     state.chartUso = state.chartMap.uso;
     if (yearSel) {
       yearSel.addEventListener("change", () => updateChartsYear(D, yearSel.value));

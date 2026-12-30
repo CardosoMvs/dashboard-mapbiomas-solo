@@ -291,6 +291,105 @@
   </main>
 </div>
 
+<div class="app cos-texture-app" id="cosTextureApp" hidden>
+  <aside class="sidebar">
+    <div class="card">
+      <div class="side-title">Filtros</div>
+      <div class="field">
+        <label for="ctAno">Ano</label>
+        <select id="ctAno"></select>
+      </div>
+      <div class="field">
+        <label for="ctNivel">Nível de textura</label>
+        <select id="ctNivel">
+          <option value="group" selected>Grupo textural</option>
+          <option value="subgroup">Subgrupo textural</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="ctMetric">Barras por</label>
+        <select id="ctMetric">
+          <option value="area" selected>Área (Mha)</option>
+          <option value="stock">Massa de COS (Gt)</option>
+        </select>
+      </div>
+      <div class="hint" id="ctSample">Amostra inicial de 1 tile por UF.</div>
+    </div>
+    <div class="card">
+      <div class="side-title">Classes no mapa de calor</div>
+      <div class="ct-use-list" id="ctUseChecks"></div>
+      <div class="mini-actions">
+        <button id="ctUsesAll" type="button">Todas</button>
+        <button id="ctUsesTop" type="button">Top 10</button>
+        <button id="ctUsesNone" type="button">Nenhuma</button>
+      </div>
+      <div class="hint">Os checkboxes afetam apenas o mapa de calor.</div>
+    </div>
+    <div class="card">
+      <div class="side-title">Como ler</div>
+      <div class="note">O mapa de calor cruza uso e cobertura com grupo textural e mostra o estoque de carbono orgânico médio. As barras mostram a área ou o estoque por textura, separados pelas principais classes de uso.</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <section class="hero pixel-hero">
+      <div class="hero-copy">
+        <h1>Estoque de Carbono Orgânico × <span class="hl">uso</span> × textura</h1>
+        <p class="lede">Estoque de carbono orgânico por classe de uso e cobertura da terra e grupo textural, para comparar onde o COS se concentra e como ele varia entre os solos.</p>
+        <div class="badges">
+          <span class="badge" id="ctBadgeAno">2025</span>
+          <span class="badge" id="ctBadgeScope">Amostra inicial: 1 tile por UF</span>
+          <span class="badge">Estoque de carbono orgânico 0–30 cm · textura 0–30 cm</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="grid">
+      <section class="card span2">
+        <div class="card-head">
+          <div><h2 id="ctHeatTitle">Estoque de Carbono Orgânico médio por uso e grupo textural</h2><p id="ctHeatSub">Cor = estoque de carbono orgânico médio (t/ha). Linhas: classes de uso e cobertura; colunas: grupos texturais.</p></div>
+        </div>
+        <div class="chart tall" id="ctHeat"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div><h2 id="ctBarTitle">Área por textura e uso</h2><p id="ctBarSub">Mha por grupo textural, empilhadas pelas principais classes de uso.</p></div>
+        </div>
+        <div class="chart medium" id="ctBars"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div><h2 id="ctTableTitle">Resumo por grupo textural</h2><p>Área, estoque médio e massa de COS no recorte.</p></div>
+        </div>
+        <div class="table-wrap" style="max-height:420px">
+          <table class="px-table" id="ctTable"></table>
+        </div>
+      </section>
+
+      <section class="card span2">
+        <div class="card-head">
+          <div><h2>Onde a massa de COS se concentra</h2><p id="ctShareSub">Participação na área e na massa de COS. Barra marrom maior que a verde indica mais carbono do que a área proporcional.</p></div>
+        </div>
+        <div class="chart medium" id="ctShare"></div>
+        <div class="ct-share-insight" id="ctShareInsight"></div>
+      </section>
+
+      <section class="card span2">
+        <div class="card-head">
+          <div><h2>Variação do estoque médio: 1985 e 2025</h2><p id="ctTrendSub">Estoque médio de carbono orgânico por textura nos dois anos de referência.</p></div>
+        </div>
+        <div class="chart medium" id="ctTrend"></div>
+      </section>
+
+      <section class="card span2">
+        <div class="note" id="ctNote"></div>
+      </section>
+    </div>
+  </main>
+</div>
+
 <div class="app texture-app" id="textureApp" hidden>
   <section class="hero pixel-hero">
     <div class="hero-copy">
@@ -1001,6 +1100,69 @@
         <select id="chartsYear" class="px-select-inline"></select>
       </div>
       <div class="charts-grid">
+        <section class="card chart-card" id="cardTexArea" hidden>
+          <div class="card-head"><div><h2>Área por classe de textura</h2><p>Participação de cada classe textural na área do Brasil em 2025.</p></div><div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-chart-export="tex_area" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-chart-export="tex_area" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button></div></div>
+          <div class="chart-box" id="chartTexArea" data-export-width="620" data-export-height="540" data-preview-height="520"></div>
+        </section>
+        <section class="card chart-card span2" id="cardTexBiomes" hidden>
+          <div class="card-head"><div><h2>Proporção do território dos biomas em cada classe de textura</h2><p id="texBiomesSub">Percentual da área de cada bioma por classe textural, 2025.</p></div><div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-chart-export="tex_biomes" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-chart-export="tex_biomes" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button></div></div>
+          <details class="uso-classes" id="texGroupPanel">
+            <summary>
+              <span class="uso-classes-arrow">▸</span>
+              <span class="uso-classes-title">Classes de textura</span>
+              <span class="uso-classes-badge"><b id="texGroupCount">0</b> ativas</span>
+              <span class="uso-classes-hint">clique para escolher</span>
+            </summary>
+            <div class="uso-classes-list" id="texGroupList"></div>
+            <div class="uso-classes-actions">
+              <button type="button" class="px-btn" id="texGroupAll">Todas</button>
+              <button type="button" class="px-btn" id="texGroupNone">Nenhuma</button>
+            </div>
+          </details>
+          <div class="chart-box" id="chartTexBiomas" data-export-width="1600" data-export-height="960" data-preview-height="700"></div>
+        </section>
+        <section class="card chart-card span2">
+          <div class="card-head">
+            <div><h2>Cobertura e uso da terra por textura do solo</h2><p>Composição percentual por textura, comparando dois anos.</p></div>
+            <div class="tex-head-actions">
+              <div class="tex-comp-controls">
+                <label>Ano A<select id="texCompYearA" class="px-select-inline"></select></label>
+                <label>Ano B<select id="texCompYearB" class="px-select-inline"></select></label>
+              </div>
+              <div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-chart-export="tex_comp" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-chart-export="tex_comp" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button></div>
+            </div>
+          </div>
+          <details class="uso-classes" id="texCompUsesPanel">
+            <summary>
+              <span class="uso-classes-arrow">▸</span>
+              <span class="uso-classes-title">Classes de uso</span>
+              <span class="uso-classes-badge"><b id="texCompUsesCount">0</b> ativas</span>
+              <span class="uso-classes-hint">clique para escolher</span>
+            </summary>
+            <div class="uso-classes-list" id="texCompUsesList"></div>
+            <div class="uso-classes-actions">
+              <button type="button" class="px-btn" id="texCompUsesTop">Top 8</button>
+              <button type="button" class="px-btn" id="texCompUsesAll">Todas</button>
+            </div>
+            <div class="hint">As classes não marcadas são somadas em “Outros”.</div>
+          </details>
+          <div class="tex-comp-legend" id="texCompLegend"></div>
+          <div class="chart-box" id="chartTexComp" data-export-width="1600" data-export-height="760" data-preview-height="600"></div>
+        </section>
+        <section class="card chart-card span2">
+          <div class="card-head">
+            <div><h2>Cobertura e uso agrupada por textura do solo</h2><p>Vegetação nativa, pastagem, agricultura, mosaico de usos, silvicultura e área não vegetada.</p></div>
+            <div class="tex-head-actions">
+              <div class="tex-comp-controls">
+                <label>Ano A<select id="texGroupedYearA" class="px-select-inline"></select></label>
+                <label>Ano B<select id="texGroupedYearB" class="px-select-inline"></select></label>
+              </div>
+              <div class="tr-export" role="group" aria-label="Baixar gráfico"><button type="button" class="tr-export-btn" data-chart-export="tex_grouped" data-kind="csv" title="Baixar os dados deste gráfico em CSV">CSV</button><button type="button" class="tr-export-btn" data-chart-export="tex_grouped" data-kind="png" title="Baixar este gráfico como imagem PNG">PNG</button></div>
+            </div>
+          </div>
+          <div class="tex-comp-legend" id="texGroupedLegend"></div>
+          <div class="chart-box" id="chartTexGrouped" data-export-width="1600" data-export-height="760" data-preview-height="600"></div>
+        </section>
         <section class="card chart-card">
           <div class="card-head">
             <div><h2>Massa de COS por cobertura e uso</h2><p>Gt de COS por cobertura e uso em <span data-chart-year>2025</span>.</p></div>
@@ -1115,6 +1277,10 @@
   }).then(function () {
     return loadScript("pixel_data.js");
   }).then(function () {
+    return loadScript("cos_texture_data.js");
+  }).then(function () {
+    return loadScript("cos_texture.js");
+  }).then(function () {
     return loadScript("pixel.js");
   }).then(function () {
     return loadScript("training_data.js");
@@ -1128,6 +1294,8 @@
     return loadScript("chart_edit_hook.js");
   }).then(function () {
     return loadScript("graficos_data.js");
+  }).then(function () {
+    return loadScript("texture_area_data.js");
   }).then(function () {
     return loadScript("tools.js");
   }).then(function () {

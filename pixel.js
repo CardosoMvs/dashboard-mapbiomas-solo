@@ -2172,8 +2172,9 @@
       { id: "overview", label: "Visão geral" },
       { id: "pixels", label: "Análise por pixel" },
       { id: "training", label: "Amostras de Treinamento" },
+      { id: "crosstex", label: "Estoque de Carbono Orgânico × textura" },
     ];
-    if (state.tab === "pixels" || state.tab === "training") {
+    if (state.tab === "pixels" || state.tab === "training" || state.tab === "crosstex") {
       return { kicker: "Módulo COS", title: "Estoque de Carbono Orgânico do Solo", active: state.tab, tabs: cosTabs };
     }
     if (state.tab === "overview" && state.homePage === "cos") {
@@ -2227,6 +2228,15 @@
         (t.soon ? ' disabled aria-disabled="true" title="Em preparação"' : "") + ">" +
         t.label + (t.soon ? '<span class="soon">em breve</span>' : "") + "</button>";
     }).join("");
+    requestAnimationFrame(centerThemeActive);
+  }
+
+  function centerThemeActive() {
+    const tabsEl = $("#themeBarTabs");
+    if (!tabsEl) return;
+    const active = tabsEl.querySelector(".theme-tab.active");
+    if (!active || tabsEl.scrollWidth <= tabsEl.clientWidth) return;
+    tabsEl.scrollLeft = Math.max(0, active.offsetLeft - (tabsEl.clientWidth - active.offsetWidth) / 2);
   }
 
   function applyHomeView() {
@@ -2237,6 +2247,8 @@
       texture: $("#textureApp"),
       tools: $("#toolsApp"),
     };
+    const ct = $("#cosTextureApp");
+    if (ct) ct.hidden = true;
     Object.keys(pages).forEach((key) => {
       const el = pages[key];
       if (el) el.hidden = !isHome || state.homePage !== key;
@@ -2264,7 +2276,7 @@
       state.tab = "overview";
       if (px) px.hidden = true;
       if (tr) tr.hidden = true;
-      document.body.classList.remove("pixels", "training");
+      document.body.classList.remove("pixels", "training", "crosstex");
     }
     applyHomeView();
     if (state.homePage === "home") {
@@ -2281,10 +2293,10 @@
     if (tab === "overview") {
       if (px) px.hidden = true;
       if (tr) tr.hidden = true;
-      document.body.classList.remove("pixels", "training");
+      document.body.classList.remove("pixels", "training", "crosstex");
       applyHomeView();
       if (state.homePage === "home") {
-        if (["#pixels", "#training", "#tools", "#cos", "#texture"].indexOf(location.hash) >= 0) {
+        if (["#pixels", "#training", "#crosstex", "#tools", "#cos", "#texture"].indexOf(location.hash) >= 0) {
           history.replaceState(null, "", location.pathname + location.search);
         }
       } else if (state.homePage === "cos" && location.hash !== "#cos") {
@@ -2294,15 +2306,18 @@
       }
       return;
     }
-    if (tab === "pixels" || tab === "training") state.homePage = "cos";
-    ["#homeLanding", "#overviewApp", "#textureApp", "#toolsApp"].forEach((sel) => {
+    if (tab === "pixels" || tab === "training" || tab === "crosstex") state.homePage = "cos";
+    ["#homeLanding", "#overviewApp", "#textureApp", "#toolsApp", "#cosTextureApp"].forEach((sel) => {
       const el = $(sel);
       if (el) el.hidden = true;
     });
+    const ct = $("#cosTextureApp");
+    if (ct) ct.hidden = tab !== "crosstex";
     if (px) px.hidden = tab !== "pixels";
     if (tr) tr.hidden = tab !== "training";
     document.body.classList.toggle("pixels", tab === "pixels");
     document.body.classList.toggle("training", tab === "training");
+    document.body.classList.toggle("crosstex", tab === "crosstex");
     document.body.classList.remove("tools");
     updateTopNav();
     updateThemeBar();
@@ -2316,6 +2331,11 @@
       if (location.hash !== "#training") history.replaceState(null, "", "#training");
       requestAnimationFrame(() => {
         if (window.TRAINING_APP) window.TRAINING_APP.show();
+      });
+    } else if (tab === "crosstex") {
+      if (location.hash !== "#crosstex") history.replaceState(null, "", "#crosstex");
+      requestAnimationFrame(() => {
+        if (window.COS_TEXTURE_APP) window.COS_TEXTURE_APP.show();
       });
     }
   }
@@ -2495,6 +2515,7 @@
       });
 
     window.addEventListener("resize", resizeAll);
+    window.addEventListener("resize", centerThemeActive);
     new MutationObserver(() => {
       if (state.tab === "pixels") {
         renderGuide(state.guide);
@@ -2514,6 +2535,9 @@
     } else if (requestedAba === "training" || location.hash === "#training") {
       state.homePage = "cos";
       switchTab("training");
+    } else if (requestedAba === "crosstex" || location.hash === "#crosstex") {
+      state.homePage = "cos";
+      switchTab("crosstex");
     } else if (location.hash === "#cos" || location.hash === "#texture" || location.hash === "#tools" || requestedAba === "tools") {
       state.homePage = location.hash === "#texture" ? "texture"
         : location.hash === "#cos" ? "cos" : "tools";

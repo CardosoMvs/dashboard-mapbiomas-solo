@@ -130,9 +130,9 @@
         <input type="range" id="lineWidth" min="0" max="8" step="0.5" value="2"></label>
       <label class="field" id="barWidthField"><span>Espessura das barras <b id="barWidthVal">20 px</b></span>
         <input type="range" id="barWidth" min="4" max="400" step="1" value="20"></label>
-      <label class="field" id="barFillField"><span>Largura das barras (% da categoria) <b id="barFillVal">54%</b></span>
+      <label class="field" id="barFillField"><span>Proporção da barra <b id="barFillVal">54%</b></span>
         <input type="range" id="barFill" min="10" max="100" step="1" value="54"></label>
-      <p class="hint" id="barFillHint">Quanto maior, mais próximas as barras.</p>
+      <p class="hint" id="barFillHint">Quanto maior, mais larga a barra dentro da categoria.</p>
       <label class="field" id="barRadiusField"><span>Cantos das barras <b id="barRadiusVal">0 px</b></span>
         <input type="range" id="barRadius" min="0" max="24" step="1" value="0"></label>
       <label class="check" id="barCenterField" style="display:none">
@@ -164,6 +164,15 @@
       <label class="field" id="barValueSizeField"><span>Tamanho dos valores <b id="barValueSizeVal">11 px</b></span>
         <input type="range" id="barValueSize" min="8" max="40" step="1" value="11"></label>
       <label class="check" id="showPctField"><input type="checkbox" id="showPct"> Mostrar porcentagem abaixo do valor</label>
+      <label class="check" id="showBarAreaField"><input type="checkbox" id="showBarArea"> Mostrar área (Mha)</label>
+      <label class="field" id="barAreaPosField"><span>Posição da área</span>
+        <select id="barAreaPos">
+          <option value="below">Abaixo da porcentagem</option>
+          <option value="side">Ao lado da porcentagem</option>
+        </select></label>
+      <label class="check" id="hideOverlapField"><input type="checkbox" id="hideOverlap"> Ocultar rótulos sobrepostos</label>
+      <label class="check" id="hideTinyField"><input type="checkbox" id="hideTiny"> Ocultar valores de 0% a 0,99%</label>
+      <label class="check" id="autoContrastField"><input type="checkbox" id="autoContrast" checked> Cor do valor automática conforme o fundo</label>
       <div id="pieFields">
         <label class="check"><input type="checkbox" id="pieName"> Mostrar nome da classe (ex.: 60–70 t/ha)</label>
         <label class="check"><input type="checkbox" id="piePct" checked> Mostrar porcentagem (%)</label>
@@ -209,6 +218,19 @@
   "use strict";
   const $ = (s) => document.querySelector(s);
   const fmt1 = (v) => (v == null || !isFinite(v) ? "" : Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 1 }));
+  const fmtMha = (v) => {
+    const n = Number(v);
+    if (v == null || !isFinite(n)) return "";
+    const a = Math.abs(n);
+    if (a >= 1) return Math.round(n).toLocaleString("pt-BR") + " Mha";
+    if (a === 0) return "0 Mha";
+    let digits = 1;
+    while (digits < 4 && Number(n.toFixed(digits)) === 0) digits += 1;
+    return n.toLocaleString("pt-BR", {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }) + " Mha";
+  };
 
   function readPayload() {
     if (!location.hash.startsWith("#g=")) return null;
@@ -264,6 +286,14 @@
     return "#" + [1, 2, 3].map((i) => Math.max(0, Math.min(255, Number(m[i]))).toString(16).padStart(2, "0")).join("");
   }
 
+  function contrastColor(value) {
+    const hex = toHex(value) || "#ffffff";
+    const n = parseInt(hex.slice(1), 16);
+    const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return lum > 0.58 ? "#111111" : "#ffffff";
+  }
+
   const DEFAULT_FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
   const defaults = JSON.parse(JSON.stringify(payload.option));
   const base = payload.option;
@@ -280,7 +310,9 @@
     if (yAxes[0] && yAxes[0].type === "category" && (yAxes[0].data || []).length > 1) return "y";
     return null;
   })();
-  const barFillApplicable = !!catAxis && seriesBase.length === 1 && seriesBase[0].type === "bar";
+  const barFillApplicable = !!catAxis && seriesBase.some((s) => s.type === "bar");
+  const hasPctData = seriesBase.some((s) =>
+    Array.isArray(s.data) && s.data.some((d) => d && typeof d === "object" && d.pct != null));
   const singleCatStack = seriesBase.length > 1 &&
     seriesBase.every((x) => x.type === "bar" && x.stack) &&
     xAxes[0] && xAxes[0].type === "category" && (xAxes[0].data || []).length === 1;
@@ -348,7 +380,13 @@
     labelPos: "top",
     labelColor: "#000000",
     barValueSize: baseBarValueSize,
-    showPct: seriesBase.some((s) => s.showPct === true),
+    showPct: seriesBase.some((s) => s.showPct === true) ||
+      seriesBase.some((s) => Array.isArray(s.data) && s.data.some((d) => d && typeof d === "object" && d.pct != null)),
+    showBarArea: seriesBase.some((s) => Array.isArray(s.data) && s.data.some((d) => d && typeof d === "object" && d.mha != null)),
+    barAreaPos: "below",
+    hideOverlap: seriesBase.some((s) => s.labelLayout && s.labelLayout.hideOverlap === true),
+    hideTiny: false,
+    autoContrast: true,
     pieName: false,
     piePct: true,
     pieArea: true,
@@ -613,7 +651,10 @@
           fontWeight: isBar ? "bold" : weight,
         });
         if (isBar) {
-          s.label.color = state.labelColor;
+          const baseColor = s.itemStyle && typeof s.itemStyle.color === "string" ? s.itemStyle.color : null;
+          s.label.color = state.autoContrast && state.labelPos === "inside" && baseColor
+            ? contrastColor(baseColor)
+            : state.labelColor;
           s.label.lineHeight = Math.round(state.barValueSize * 1.4);
           if (catAxis) {
             s.label.position = state.labelPos === "inside"
@@ -621,19 +662,32 @@
               : (catAxis === "y" ? "right" : "top");
           }
         } else if (isPie) {
-          s.label.color = state.labelColor;
+          s.label.color = state.autoContrast ? "#111111" : state.labelColor;
         }
+        s.labelLayout = Object.assign({}, s.labelLayout, { hideOverlap: state.hideOverlap });
         if (s.type === "bar" && state.showLabels) {
           const vals = (s.data || []).map((d) =>
             (d && typeof d === "object" && !Array.isArray(d)) ? Number(d.value) : Number(d)
           );
           const sum = vals.reduce((a, b) => a + (isFinite(b) ? b : 0), 0);
-          if (state.showPct && barFillApplicable) {
-            s.label.formatter = (p) =>
-              fmt1(p.value) + "\n(" + fmt1(sum ? (Number(p.value) / sum) * 100 : 0) + "%)";
-          } else if (!s.label.formatter) {
-            s.label.formatter = (p) => fmt1(p.value);
-          }
+          s.label.formatter = (p) => {
+            const d = p.data && typeof p.data === "object" ? p.data : null;
+            if (d && d.hideValueTiny) return "";
+            const hasPct = d && d.pct != null;
+            const pct = hasPct ? Number(d.pct) : (sum ? (Number(p.value) / sum) * 100 : 0);
+            const lines = [];
+            const baseText = state.showPct
+              ? (hasPct ? fmt1(pct) + "%" : fmt1(p.value) + "\n(" + fmt1(pct) + "%)")
+              : fmt1(p.value);
+            const areaText = state.showBarArea && d && d.mha != null ? "(" + fmtMha(d.mha) + ")" : "";
+            if (areaText && state.barAreaPos === "side") {
+              lines.push(baseText + " " + areaText);
+            } else {
+              lines.push(baseText);
+              if (areaText) lines.push(areaText);
+            }
+            return lines.join("\n");
+          };
         }
         if (s.type === "pie") {
           const outer = basePieOuter || 62;
@@ -644,7 +698,7 @@
             const lines = [];
             if (state.pieName) lines.push(p.name);
             if (state.piePct) lines.push(fmt1(p.percent) + "%");
-            if (state.pieArea) lines.push(Math.round(p.value).toLocaleString("pt-BR") + " Mha");
+            if (state.pieArea) lines.push(fmtMha(p.value));
             return lines.join("\n");
           };
           if (s.labelLine) {
@@ -671,6 +725,46 @@
         s.markLine.label.fontFamily = state.fontFamily;
       }
     });
+
+    // Oculta valores de 0% a 0,99% sem alterar os dados originais.
+    if (state.hideTiny && (hasPctData || hasPie)) {
+      const kept = [];
+      series.forEach((s) => {
+        if (!Array.isArray(s.data)) { kept.push(s); return; }
+        if (s.type === "pie") {
+          const total = s.data.reduce((a, d) => {
+            const v = d && typeof d === "object" ? Number(d.value) : Number(d);
+            return a + (isFinite(v) ? v : 0);
+          }, 0);
+          const data = s.data.filter((d) => {
+            const v = d && typeof d === "object" ? Number(d.value) : Number(d);
+            return total ? (100 * v) / total >= 1 : false;
+          });
+          if (!data.length) return;
+          s.data = data;
+          kept.push(s);
+          return;
+        }
+        if (!s.data.some((d) => d && typeof d === "object" && d.pct != null)) {
+          kept.push(s);
+          return;
+        }
+        let anyVisible = false;
+        s.data = s.data.map((d) => {
+          if (!d || typeof d !== "object" || d.pct == null) return d;
+          if (Number(d.pct) < 1) return { value: null };
+          anyVisible = true;
+          return d;
+        });
+        if (!anyVisible) return;
+        kept.push(s);
+      });
+      o.series = kept;
+      if (Array.isArray(leg.data)) {
+        const names = new Set(kept.map((s) => s.name));
+        leg.data = leg.data.filter((n) => names.has(n && typeof n === "object" ? n.name : n));
+      }
+    }
 
     if (hasCats && catAxisInfo) {
       const axisArr = catAxisInfo.axis === "x" ? xa : ya;
@@ -983,6 +1077,18 @@
     $("#barValueSizeVal").textContent = state.barValueSize + " px";
     $("#showPctField").style.display = barFillApplicable ? "flex" : "none";
     $("#showPct").checked = state.showPct;
+    const barHasArea = seriesBase.some((s) => Array.isArray(s.data) && s.data.some((d) => d && typeof d === "object" && d.mha != null));
+    $("#showBarAreaField").style.display = (hasBar && barHasArea) ? "flex" : "none";
+    $("#showBarArea").checked = state.showBarArea;
+    $("#barAreaPosField").style.display = (hasBar && barHasArea && state.showBarArea) ? "block" : "none";
+    $("#barAreaPos").value = state.barAreaPos === "side" ? "side" : "below";
+    $("#hideOverlapField").style.display = (hasBar || hasPie) ? "flex" : "none";
+    $("#hideOverlap").checked = state.hideOverlap;
+    $("#hideTinyField").style.display = ((hasBar && hasPctData) || hasPie) ? "flex" : "none";
+    $("#hideTiny").checked = state.hideTiny;
+    $("#autoContrastField").style.display = (hasBar || hasPie) ? "flex" : "none";
+    $("#autoContrast").checked = state.autoContrast;
+    $("#labelColorField").style.display = (hasBar || hasPie) && !state.autoContrast ? "block" : "none";
     $("#pieFields").style.display = hasPie ? "block" : "none";
     $("#pieName").checked = state.pieName;
     $("#piePct").checked = state.piePct;
@@ -1087,6 +1193,28 @@
     });
     $("#showPct").addEventListener("change", (e) => {
       state.showPct = e.target.checked;
+      render();
+    });
+    $("#showBarArea").addEventListener("change", (e) => {
+      state.showBarArea = e.target.checked;
+      syncInputs();
+      render();
+    });
+    $("#barAreaPos").addEventListener("change", (e) => {
+      state.barAreaPos = e.target.value === "side" ? "side" : "below";
+      render();
+    });
+    $("#hideOverlap").addEventListener("change", (e) => {
+      state.hideOverlap = e.target.checked;
+      render();
+    });
+    $("#hideTiny").addEventListener("change", (e) => {
+      state.hideTiny = e.target.checked;
+      render();
+    });
+    $("#autoContrast").addEventListener("change", (e) => {
+      state.autoContrast = e.target.checked;
+      syncInputs();
       render();
     });
     $("#pieName").addEventListener("change", (e) => { state.pieName = e.target.checked; render(); });
