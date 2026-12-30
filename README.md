@@ -2,7 +2,7 @@
 
 [![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-site%20est%C3%A1tico-8c3b1e)](https://cardosomvs.github.io/dashboard-mapbiomas-solo/)
 [![Dados](https://img.shields.io/badge/dados-MapBiomas%20Solo%20Cole%C3%A7%C3%A3o%204-1f8d49)](https://plataforma.mapbiomas.org)
-[![Sem backend](https://img.shields.io/badge/backend-nenhum-555555)](#como-rodar-localmente)
+[![Última atualização](https://img.shields.io/badge/%C3%9Altima%20atualiza%C3%A7%C3%A3o-30%2F12%2F2026-555555)](https://github.com/CardosoMvs/dashboard-mapbiomas-solo/commits/main)
 
 Dashboard estático para explorar o **estoque de carbono orgânico do solo (COS)**, o uso e a cobertura da terra e a granulometria do Brasil.
 
