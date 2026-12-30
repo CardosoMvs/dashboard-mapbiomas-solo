@@ -367,19 +367,22 @@
 
     <section class="card span2 tex-tri-card" id="ctTriCard">
       <div class="card-head">
-        <div><h2>Triângulos texturais</h2><p>Clique numa classe para destacar. As classes não selecionadas ficam com opacidade reduzida.</p></div>
-        <button type="button" class="px-btn" id="ctTriReset">Mostrar todas</button>
+        <div><h2>Triângulos texturais</h2><p>Clique numa classe para destacar e filtrar os gráficos. Grupo e subgrupo atualizam KPIs, mapa de calor, barras, tabela e série temporal. A classe textural ainda é ilustrativa.</p></div>
+        <div class="ct-tri-actions">
+          <button type="button" class="px-btn" id="ctTriPng">PNG</button>
+          <button type="button" class="px-btn" id="ctTriReset">Mostrar todas</button>
+        </div>
       </div>
       <div class="tex-tri-grid">
-        <div class="tex-tri-panel">
+        <div class="tex-tri-panel" data-level="group">
           <h3>Grupo textural</h3>
           <div class="tex-tri" id="ctTriGroup"></div>
         </div>
-        <div class="tex-tri-panel">
+        <div class="tex-tri-panel" data-level="subgroup">
           <h3>Subgrupo textural</h3>
-          <div class="tex-tri-unavailable">Indisponível por enquanto</div>
+          <div class="tex-tri" id="ctTriSub"></div>
         </div>
-        <div class="tex-tri-panel">
+        <div class="tex-tri-panel" data-level="class">
           <h3>Classe textural</h3>
           <div class="tex-tri" id="ctTriClass"></div>
         </div>
@@ -1320,6 +1323,8 @@
     return loadScript("pixel_data.js");
   }).then(function () {
     return loadScript("cos_texture_data.js");
+  }).then(function () {
+    return loadScript("texture_triangles_data.js");
   }).then(function () {
     return loadScript("cos_texture.js");
   }).then(function () {

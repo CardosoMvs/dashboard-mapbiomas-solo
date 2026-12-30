@@ -55,6 +55,11 @@ Aba dedicada ao estoque de carbono orgânico do solo por classe textural. A aná
 
 Recursos:
 
+- Triângulos texturais interativos por grupo, subgrupo e classe.
+- Clique numa classe para deixar só ela ativa; novos cliques somam classes.
+- Clicar novamente na mesma classificação restaura todas as classes.
+- O triângulo do nível selecionado fica com borda destacada. Clicar em outro triângulo troca o nível de textura e restaura a seleção do triângulo anterior.
+- A seleção filtra KPIs, mapa de calor, barras, tabela e série temporal. A classe textural ainda é ilustrativa.
 - Mapa de calor por uso e grupo textural.
 - Barras por área ou massa de COS.
 - Tabela com área, estoque médio e massa.

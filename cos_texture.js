@@ -8,6 +8,7 @@
   const D = window.DASH_DATA;
   const charts = {};
   const state = { ano: null, metric: "area", level: "group", selectedUses: null };
+  const triSel = { group: null, subgroup: null, class: null };
 
   const nf0 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
   const nf1 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
@@ -52,16 +53,15 @@
   }
 
   function levelRows() {
+    const sel = triSel[state.level];
     return (DATA.rows || []).filter(
-      (r) => Number(r.ano) === state.ano && Number(r.uso) > 0 && levelKey(r) > 0
+      (r) => Number(r.ano) === state.ano && Number(r.uso) > 0 && levelKey(r) > 0 &&
+        (!sel || sel.has(levelKey(r)))
     );
   }
 
   function levelList() {
-    const present = new Set();
-    (DATA.rows || []).forEach((r) => {
-      if (Number(r.ano) === state.ano && Number(r.uso) > 0 && levelKey(r) > 0) present.add(levelKey(r));
-    });
+    const present = new Set(levelRows().map(levelKey));
     const meta = levelMeta();
     return [...present]
       .sort((a, b) => a - b)
@@ -524,7 +524,11 @@
   }
 
   function meanByLevelForYear(year) {
-    const cmap = cells((DATA.rows || []).filter((r) => Number(r.ano) === year && Number(r.uso) > 0 && levelKey(r) > 0));
+    const sel = triSel[state.level];
+    const cmap = cells((DATA.rows || []).filter(
+      (r) => Number(r.ano) === year && Number(r.uso) > 0 && levelKey(r) > 0 &&
+        (!sel || sel.has(levelKey(r)))
+    ));
     return levelList().map((g) => {
       let cosN = 0, cosSum = 0, cosAreaHa = 0, massT = 0;
       cmap.forEach((c) => {
@@ -648,7 +652,10 @@
     if (nivel) {
       nivel.value = state.level;
       nivel.addEventListener("change", () => {
+        const oldLevel = state.level;
         state.level = nivel.value === "subgroup" ? "subgroup" : "group";
+        resetLevelSelection(oldLevel);
+        syncTriLevelUI();
         renderAll();
       });
     }
@@ -678,16 +685,19 @@
     Object.values(charts).forEach((c) => c && c.resize());
   }
 
-  const triState = { group: null, class: null };
-
   async function loadTriangle(elId, url, key) {
     const el = document.getElementById(elId);
     if (!el || el.dataset.loaded) return;
     el.dataset.loaded = "1";
     try {
-      const res = await fetch(url, { cache: "force-cache" });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      el.innerHTML = await res.text();
+      const embedded = window.TEXTURE_TRIANGLES && window.TEXTURE_TRIANGLES[key];
+      if (embedded) {
+        el.innerHTML = embedded;
+      } else {
+        const res = await fetch(url, { cache: "force-cache" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        el.innerHTML = await res.text();
+      }
       const svg = el.querySelector("svg");
       if (!svg) throw new Error("SVG vazio");
       if (key === "class") {
@@ -713,24 +723,34 @@
         });
       }
       const paths = Array.from(svg.querySelectorAll("[data-tex]"));
-      const keys = [...new Set(paths.map((p) => p.dataset.tex))];
-      triState[key] = new Set(keys);
+      const valueOf = (p) => (p.dataset.id ? Number(p.dataset.id) : p.dataset.tex);
+      const values = [...new Set(paths.map(valueOf))];
+      if (!triSel[key]) triSel[key] = new Set(values);
       const apply = () => {
-        paths.forEach((p) => p.classList.toggle("tri-dim", !triState[key].has(p.dataset.tex)));
+        paths.forEach((p) => p.classList.toggle("tri-dim", !triSel[key].has(valueOf(p))));
       };
       paths.forEach((p) => {
         p.addEventListener("click", () => {
-          const k = p.dataset.tex;
-          if (triState[key].has(k)) triState[key].delete(k);
-          else triState[key].add(k);
+          const v = valueOf(p);
+          if (triSel[key].size === values.length) {
+            triSel[key] = new Set([v]);
+          } else if (triSel[key].size === 1 && triSel[key].has(v)) {
+            triSel[key] = new Set(values);
+          } else if (triSel[key].has(v)) {
+            triSel[key].delete(v);
+          } else {
+            triSel[key].add(v);
+          }
           apply();
+          if (key === state.level) renderAll();
         });
       });
-      el._triKeys = keys;
+      el._triValues = values;
       el._triApply = apply;
       el._triReset = () => {
-        triState[key] = new Set(keys);
+        triSel[key] = new Set(values);
         apply();
+        if (key === state.level) renderAll();
       };
       apply();
     } catch (e) {
@@ -739,14 +759,124 @@
     }
   }
 
+  function svgToImage(svg) {
+    return new Promise((resolve, reject) => {
+      const clone = svg.cloneNode(true);
+      clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+      clone.setAttribute("width", "510");
+      clone.setAttribute("height", "442");
+      const str = new XMLSerializer().serializeToString(clone);
+      const blob = new Blob([str], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("SVG não rasterizou")); };
+      img.src = url;
+    });
+  }
+
+  function downloadTrianglesPng() {
+    const defs = [
+      ["ctTriGroup", "Grupo textural"],
+      ["ctTriSub", "Subgrupo textural"],
+      ["ctTriClass", "Classe textural"],
+    ];
+    const svgs = defs.map(([id]) => {
+      const el = document.getElementById(id);
+      return el && el.querySelector("svg");
+    });
+    if (svgs.some((s) => !s)) return;
+    Promise.all(svgs.map(svgToImage)).then((imgs) => {
+      const W = 1800, H = 720, margin = 24, gap = 18, header = 84;
+      const pw = (W - margin * 2 - gap * 2) / 3;
+      const ih = pw * 442 / 510;
+      const canvas = document.createElement("canvas");
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "#191919";
+      ctx.font = "700 28px Montserrat, Arial, sans-serif";
+      ctx.textBaseline = "top";
+      ctx.fillText("Triângulos texturais", margin, 18);
+      defs.forEach(([, label], i) => {
+        const x = margin + i * (pw + gap);
+        ctx.fillStyle = "#f1f4f7";
+        ctx.fillRect(x - 6, header - 40, pw + 12, ih + 50);
+        ctx.fillStyle = "#5f6b76";
+        ctx.font = "700 16px Montserrat, Arial, sans-serif";
+        ctx.fillText(label.toUpperCase(), x + 6, header - 31);
+        ctx.drawImage(imgs[i], x, header, pw, ih);
+      });
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "triangulos-texturais.png";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }, "image/png");
+    }).catch((e) => console.warn(e));
+  }
+
+  function triElForLevel(key) {
+    return document.getElementById(key === "group" ? "ctTriGroup" : key === "subgroup" ? "ctTriSub" : "ctTriClass");
+  }
+
+  function resetLevelSelection(key) {
+    const el = triElForLevel(key);
+    if (el && el._triValues) {
+      triSel[key] = new Set(el._triValues);
+      el._triApply();
+    }
+  }
+
+  function syncTriLevelUI() {
+    document.querySelectorAll(".tex-tri-panel[data-level]").forEach((panel) => {
+      panel.classList.toggle("is-active", panel.dataset.level === state.level);
+    });
+  }
+
   function initTriangles() {
     loadTriangle("ctTriGroup", "texture_triangle_group.svg", "group");
+    loadTriangle("ctTriSub", "texture_triangle_subgroup.svg", "subgroup");
     loadTriangle("ctTriClass", "texture_triangle_class.svg", "class");
+    const png = $("#ctTriPng");
+    if (png && !png.dataset.bound) {
+      png.dataset.bound = "1";
+      png.addEventListener("click", downloadTrianglesPng);
+    }
+    document.querySelectorAll(".tex-tri-panel[data-level]").forEach((panel) => {
+      if (panel.dataset.bound) return;
+      panel.dataset.bound = "1";
+      panel.addEventListener("click", (e) => {
+        if (e.target.closest("button")) return;
+        const lvl = panel.dataset.level;
+        if (lvl === "class") return;
+        const region = e.target.closest("[data-tex]");
+        if (state.level !== lvl) {
+          resetLevelSelection(state.level);
+          state.level = lvl;
+          const sel = $("#ctNivel");
+          if (sel) sel.value = lvl;
+          renderAll();
+        } else if (!region) {
+          resetLevelSelection(lvl);
+          renderAll();
+        }
+        syncTriLevelUI();
+      });
+    });
+    syncTriLevelUI();
     const reset = $("#ctTriReset");
     if (reset && !reset.dataset.bound) {
       reset.dataset.bound = "1";
       reset.addEventListener("click", () => {
-        ["ctTriGroup", "ctTriClass"].forEach((id) => {
+        ["ctTriGroup", "ctTriSub", "ctTriClass"].forEach((id) => {
           const el = document.getElementById(id);
           if (el && el._triReset) el._triReset();
         });
